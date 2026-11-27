@@ -671,8 +671,47 @@ function startOtpCountdown() {
 }
 
 function updateUserLabel() {
-  document.getElementById('loginBtnLabel').textContent = state.user ? state.user.label : 'LOGIN';
+  const signedIn = Boolean(state.user);
+  const labelEl = document.getElementById('loginBtnLabel');
+  if (labelEl) labelEl.textContent = signedIn ? state.user.label : 'LOGIN';
+  const loginBtn = document.getElementById('loginBtn');
+  if (loginBtn) {
+    loginBtn.title = signedIn
+      ? `Signed in as ${state.user.email || state.user.phone || state.user.label} — Open My Account`
+      : 'Sign in';
+  }
+  ['customerLogoutBtn', 'accountLogoutBtn', 'mobileLogoutBtn'].forEach((id) => {
+    const btn = document.getElementById(id);
+    if (btn) btn.classList.toggle('hidden', !signedIn);
+  });
+  const sub = document.getElementById('accountIdentitySubtitle');
+  if (sub) {
+    sub.textContent = signedIn
+      ? `Signed in as ${state.user.email || state.user.phone || state.user.label}. Manage saved packaging items, orders, custom requests, and bulk quotes.`
+      : 'Manage saved packaging items, recently viewed SKUs, standard orders, custom requests, and bulk quotes.';
+  }
 }
+
+function logoutCustomer() {
+  if (!state.user) return;
+  state.user = null;
+  localStorage.removeItem(STORAGE_KEYS.USER);
+  const lookupInp = document.getElementById('accountLookupInput');
+  if (lookupInp) lookupInp.value = '';
+  updateUserLabel();
+  const drawer = document.getElementById('mobileDrawer');
+  if (drawer && drawer.classList.contains('open')) {
+    drawer.classList.remove('open');
+    drawer.setAttribute('aria-hidden', 'true');
+  }
+  if (state.view === 'account' && window.rpbRenderAccountTab) {
+    window.rpbRenderAccountTab();
+  }
+  if (window.rpbShowToast) {
+    window.rpbShowToast('Signed out of your account');
+  }
+}
+window.rpbLogoutCustomer = logoutCustomer;
 
 // =========================================================
 // OFFER TOAST & NEWSLETTER POPUP
@@ -1070,14 +1109,15 @@ function bindEvents() {
         return;
       }
       if (confirm(`Signed in as ${state.user.label}. Sign out?`)) {
-        state.user = null;
-        localStorage.removeItem(STORAGE_KEYS.USER);
-        updateUserLabel();
+        logoutCustomer();
       }
       return;
     }
     showAuthStep('authStepIdentifier');
     document.getElementById('loginModal').classList.add('open');
+  });
+  ['customerLogoutBtn', 'accountLogoutBtn', 'mobileLogoutBtn'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('click', logoutCustomer);
   });
   document.getElementById('closeLoginBtn').addEventListener('click', () => {
     clearInterval(state.otpTimerId);

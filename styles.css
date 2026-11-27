@@ -491,6 +491,20 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--hover-green);
 }
 
+.header-logout-btn {
+  color: #b42318;
+}
+
+.header-logout-btn:hover {
+  background: rgba(180, 35, 24, 0.08);
+  color: #912018;
+}
+
+.drawer-logout-btn {
+  border-color: rgba(180, 35, 24, 0.35);
+  color: #b42318;
+}
+
 .header-cart-btn {
   position: relative;
   display: inline-flex;
@@ -3547,7 +3561,8 @@ h1, h2, h3, h4, h5, h6 {
     flex-wrap: wrap;
     gap: 8px 10px;
   }
-  .explore-wrapper {
+  .explore-wrapper,
+  #customerLogoutBtn {
     display: none;
   }
   .search-wrap {

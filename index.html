@@ -127,6 +127,14 @@
             </svg>
             <span id="loginBtnLabel">LOGIN</span>
           </button>
+          <button id="customerLogoutBtn" class="header-action-btn header-logout-btn hidden" type="button" aria-label="Sign out of customer account">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span>LOGOUT</span>
+          </button>
           <button id="cartBtn" class="header-cart-btn" type="button" aria-label="Open cart">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="9" cy="21" r="1" />
@@ -151,6 +159,7 @@
         <button type="button" class="drawer-shortcut-btn" data-route="track">Track Order</button>
         <button type="button" class="drawer-shortcut-btn" data-route="account">My Account &amp; Saved</button>
         <button type="button" class="drawer-shortcut-btn" data-route="contact">Contact Us</button>
+        <button id="mobileLogoutBtn" type="button" class="drawer-shortcut-btn drawer-logout-btn hidden">Sign Out</button>
       </div>
       <div id="mobileDrawerCategories" class="mobile-drawer-list"></div>
     </aside>
@@ -708,6 +717,7 @@
         <div class="account-lookup-bar">
           <input id="accountLookupInput" type="text" placeholder="Enter Email or Mobile to fetch history" />
           <button id="accountLookupBtn" type="button" class="btn-primary-green">Load My Orders</button>
+          <button id="accountLogoutBtn" type="button" class="btn-outline-green hidden">Sign Out</button>
         </div>
       </div>
 

@@ -1794,6 +1794,8 @@
   window.rpbObserveReveals = observeReveals;
   window.rpbHideAllFeatureViews = hideAllFeatureViews;
   window.rpbNavigate = navigateTo;
+  window.rpbRenderAccountTab = renderAccountTab;
+  window.rpbShowToast = showToast;
   window.rpbIsWishlisted = isWishlisted;
   window.rpbToggleWishlist = toggleWishlist;
   window.rpbOpenProductWhatsApp = openProductWhatsApp;
