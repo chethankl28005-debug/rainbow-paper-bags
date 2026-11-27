@@ -1123,18 +1123,14 @@ function bindEvents() {
           body: JSON.stringify({ mobile })
         });
         const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || 'Could not continue with mobile number.');
-        if (data.mode === 'password') {
-          if (backFromPass) backFromPass.innerHTML = '&larr; Change Number';
-          const passErr = document.getElementById('authPasswordError');
-          if (passErr) passErr.textContent = '';
-          showAuthStep('authStepPassword');
-          return;
-        }
+        if (!resp.ok) throw new Error(data.error || 'Could not send verification code.');
         state.pendingOtpToken = data.otpToken || null;
-        document.getElementById('otpSentBanner').textContent = data.devCode
-          ? `Verification code sent to ${data.maskedPhone} (Local OTP: ${data.devCode})`
-          : `Verification code dispatched to ${data.maskedPhone}. Please check your SMS.`;
+        document.getElementById('authOtpError').textContent = '';
+        document.getElementById('authOtpInput').value = '';
+        const shownCode = data.previewCode || data.devCode;
+        document.getElementById('otpSentBanner').textContent = shownCode
+          ? `One-time verification code for ${data.maskedPhone}: ${shownCode} (valid 2 mins, single use)`
+          : `One-time verification code sent via SMS to ${data.maskedPhone}.`;
         showAuthStep('authStepOtp');
         startOtpCountdown();
       } catch (err) {
@@ -1154,23 +1150,31 @@ function bindEvents() {
     inp.type = show ? 'text' : 'password';
     btn.textContent = show ? 'Hide' : 'Show';
   });
-  document.getElementById('authSignInBtn').addEventListener('click', () => {
-    const isEmail = document.getElementById('tabEmailBtn').classList.contains('active');
+  document.getElementById('authSignInBtn').addEventListener('click', async () => {
     const email = document.getElementById('authEmailInput').value.trim();
-    const mobile = document.getElementById('authMobileInput').value.trim();
     const pwd = document.getElementById('authPasswordInput').value;
     const errEl = document.getElementById('authPasswordError');
     if (pwd.length < 6) {
       if (errEl) errEl.textContent = 'Password must be at least 6 characters.';
       return;
     }
-    if (errEl) errEl.textContent = '';
-    state.user = isEmail
-      ? { label: email.split('@')[0].slice(0, 12), email }
-      : { label: `+91..${mobile.slice(-4)}`, phone: mobile };
-    saveJson(STORAGE_KEYS.USER, state.user);
-    updateUserLabel();
-    document.getElementById('loginModal').classList.remove('open');
+    try {
+      const resp = await fetch('/api/auth/customer-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password: pwd })
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Unable to sign in.');
+      if (errEl) errEl.textContent = '';
+      state.user = { label: data.label || email.split('@')[0].slice(0, 12), email: data.email || email };
+      saveJson(STORAGE_KEYS.USER, state.user);
+      updateUserLabel();
+      document.getElementById('authPasswordInput').value = '';
+      document.getElementById('loginModal').classList.remove('open');
+    } catch (err) {
+      if (errEl) errEl.textContent = err.message || 'Sign in failed.';
+    }
   });
   document.getElementById('resendOtpBtn').addEventListener('click', () => {
     document.getElementById('authContinueBtn').click();
@@ -1179,8 +1183,8 @@ function bindEvents() {
     const otp = document.getElementById('authOtpInput').value.trim();
     const mobile = document.getElementById('authMobileInput').value.trim();
     const errEl = document.getElementById('authOtpError');
-    if (!/^\d{4,6}$/.test(otp)) {
-      errEl.textContent = 'Enter the 6-digit verification code.';
+    if (!/^\d{6}$/.test(otp)) {
+      errEl.textContent = 'Enter the 6-digit one-time verification code.';
       return;
     }
     try {

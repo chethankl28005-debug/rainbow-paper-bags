@@ -213,6 +213,7 @@ let store = null;
 const adminSessions = new Map();
 const adminLoginAttempts = new Map();
 const customerOtps = new Map();
+const usedOtpNonces = new Map();
 
 function verifyPasscode(passcode, authObj) {
   if (!authObj || !authObj.passcodeHash) return false;
@@ -931,13 +932,13 @@ async function handleApi(req, res, pathname, urlObj) {
     return sendJson(res, 201, { quotation });
   }
 
-  // 8b. Customer Mobile Auth & Optional SMS OTP Endpoints
+  // 8b. Customer Auth & Single-Use Mobile OTP Endpoints
   function otpSigningKey() {
     return String((store && store.adminAuth && store.adminAuth.passcodeHash) || process.env.ADMIN_PASSCODE || 'rpb-otp-v1');
   }
 
-  function createOtpChallengeToken(mobile, code, expiresAt) {
-    const payload = Buffer.from(JSON.stringify({ m: mobile, e: expiresAt }), 'utf8').toString('base64url');
+  function createOtpChallengeToken(mobile, code, expiresAt, nonce) {
+    const payload = Buffer.from(JSON.stringify({ m: mobile, e: expiresAt, n: nonce }), 'utf8').toString('base64url');
     const sig = crypto.createHmac('sha256', otpSigningKey()).update(`${payload}:${code}`).digest('hex');
     return `${payload}.${sig}`;
   }
@@ -947,18 +948,50 @@ async function handleApi(req, res, pathname, urlObj) {
     const [payload, sig] = token.split('.');
     try {
       const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-      if (!data || data.m !== mobile) return { valid: false, reason: 'mismatch' };
-      if (!data.e || Number(data.e) < Date.now()) return { valid: false, reason: 'expired' };
+      if (!data || data.m !== mobile || !data.n) return { valid: false, reason: 'mismatch' };
+      const exp = Number(data.e || 0);
+      if (!exp || exp < Date.now()) return { valid: false, reason: 'expired' };
+      if (usedOtpNonces.has(data.n)) return { valid: false, reason: 'used' };
       const expectedSig = crypto.createHmac('sha256', otpSigningKey()).update(`${payload}:${code}`).digest('hex');
       const a = Buffer.from(String(sig), 'hex');
       const b = Buffer.from(expectedSig, 'hex');
       if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
         return { valid: false, reason: 'wrong' };
       }
-      return { valid: true };
+      return { valid: true, nonce: data.n, expiresAt: exp };
     } catch {
       return { valid: false, reason: 'invalid' };
     }
+  }
+
+  function markOtpNonceUsed(nonce, expiresAt) {
+    const now = Date.now();
+    if (usedOtpNonces.size > 1000) {
+      for (const [k, exp] of usedOtpNonces.entries()) {
+        if (exp < now) usedOtpNonces.delete(k);
+      }
+    }
+    usedOtpNonces.set(nonce, expiresAt);
+  }
+
+  if (req.method === 'POST' && pathname === '/api/auth/customer-login') {
+    const body = await parseJsonBody(req);
+    const email = String(body.email || '').trim().toLowerCase();
+    const password = String(body.password || '');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return sendJson(res, 400, { error: 'Please enter a valid Email ID.' });
+    }
+    if (password.length < 6) {
+      return sendJson(res, 400, { error: 'Password must be at least 6 characters.' });
+    }
+    if (verifyPasscode(password, store.adminAuth)) {
+      return sendJson(res, 403, { error: 'This passcode is reserved for the Owner Admin Portal only. Please use a customer password or Mobile OTP.' });
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      email,
+      label: email.split('@')[0].slice(0, 12)
+    });
   }
 
   if (req.method === 'POST' && pathname === '/api/auth/request-otp') {
@@ -969,17 +1002,9 @@ async function handleApi(req, res, pathname, urlObj) {
     }
     const smsWebhook = String(process.env.SMS_WEBHOOK_URL || '').trim();
     const maskedPhone = `+91 ******${mobile.slice(-4)}`;
-    // In production without an SMS gateway, fall back cleanly to Mobile + Password sign-in
-    if (IS_PROD && !smsWebhook) {
-      return sendJson(res, 200, {
-        ok: true,
-        mode: 'password',
-        smsActive: false,
-        maskedPhone
-      });
-    }
     const code = String(crypto.randomInt(100000, 999999));
     const expiresAt = Date.now() + 120 * 1000;
+    const nonce = crypto.randomBytes(8).toString('hex');
     if (smsWebhook) {
       try {
         const smsRes = await fetch(smsWebhook, {
@@ -988,7 +1013,7 @@ async function handleApi(req, res, pathname, urlObj) {
           body: JSON.stringify({
             mobile: `+91${mobile}`,
             code,
-            message: `Your Rainbow Paper Bags verification code is ${code}. Valid for 2 minutes.`
+            message: `Your Rainbow Paper Bags one-time verification code is ${code}. Valid for 2 minutes.`
           })
         });
         if (!smsRes.ok) {
@@ -998,15 +1023,15 @@ async function handleApi(req, res, pathname, urlObj) {
         return sendJson(res, 502, { error: 'SMS gateway unreachable. Please try Email ID or retry.' });
       }
     }
-    customerOtps.set(mobile, { code, expiresAt });
-    const otpToken = createOtpChallengeToken(mobile, code, expiresAt);
+    customerOtps.set(mobile, { code, expiresAt, nonce });
+    const otpToken = createOtpChallengeToken(mobile, code, expiresAt, nonce);
     return sendJson(res, 200, {
       ok: true,
       mode: 'otp',
       smsActive: Boolean(smsWebhook),
       maskedPhone,
       otpToken,
-      devCode: IS_PROD ? undefined : code
+      previewCode: smsWebhook ? undefined : code
     });
   }
 
@@ -1015,14 +1040,24 @@ async function handleApi(req, res, pathname, urlObj) {
     const mobile = normalizePhone(body.mobile);
     const code = String(body.code || '').trim();
     const otpToken = body.otpToken;
+    if (verifyPasscode(code, store.adminAuth)) {
+      return sendJson(res, 403, { error: 'Owner passcode is only for the Owner Admin Portal. Enter your 6-digit customer OTP.' });
+    }
+    if (!/^\d{6}$/.test(code)) {
+      return sendJson(res, 400, { error: 'Enter the 6-digit one-time verification code.' });
+    }
     if (otpToken) {
       const check = verifyOtpChallengeToken(otpToken, mobile, code);
       if (!check.valid) {
+        if (check.reason === 'used') {
+          return sendJson(res, 400, { error: 'This one-time code was already used. Please request a new OTP.' });
+        }
         if (check.reason === 'expired') {
           return sendJson(res, 400, { error: 'Verification code expired or not requested. Please resend.' });
         }
         return sendJson(res, 401, { error: 'Incorrect verification code. Please check and retry.' });
       }
+      markOtpNonceUsed(check.nonce, check.expiresAt);
       customerOtps.delete(mobile);
       return sendJson(res, 200, { ok: true, mobile, label: `+91..${mobile.slice(-4)}` });
     }
@@ -1034,6 +1069,7 @@ async function handleApi(req, res, pathname, urlObj) {
     if (record.code !== code) {
       return sendJson(res, 401, { error: 'Incorrect verification code. Please check and retry.' });
     }
+    if (record.nonce) markOtpNonceUsed(record.nonce, record.expiresAt);
     customerOtps.delete(mobile);
     return sendJson(res, 200, { ok: true, mobile, label: `+91..${mobile.slice(-4)}` });
   }
