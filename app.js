@@ -213,8 +213,36 @@ function renderTestimonials() {
 // 3-LEVEL EXPLORE MEGA MENU (HOVER + 300ms GRACE TIMER)
 // =========================================================
 let megaCloseTimer = null;
+let megaPreviewTimer = null;
+let megaProductDwellTimer = null;
+let lastRenderedMegaCatId = null;
+let lastRenderedMegaSubId = null;
 
-function renderMegaMenu() {
+const RELATED_CATEGORY_MAP = {
+  pouches: 'pouch-and-bottles',
+  'safety-products': 'packing-and-shipping'
+};
+
+function getExploreProductsForSelection(catId, subId) {
+  const activePool = PRODUCTS.filter((p) => p.active !== false);
+  let items = activePool.filter((p) => p.category === catId && (!subId || p.subcategory === subId));
+  let isFallback = false;
+  if (!items.length && catId !== 'all') {
+    isFallback = true;
+    items = activePool.filter((p) => p.category === catId);
+  }
+  if (!items.length && RELATED_CATEGORY_MAP[catId]) {
+    isFallback = true;
+    items = activePool.filter((p) => p.category === RELATED_CATEGORY_MAP[catId]);
+  }
+  if (!items.length) {
+    isFallback = true;
+    items = activePool.slice(0, 4);
+  }
+  return { items, isFallback };
+}
+
+function renderMegaMenu(forceRebuild = false) {
   const l1 = document.getElementById('megaL1');
   const l2 = document.getElementById('megaL2');
   const l3 = document.getElementById('megaL3');
@@ -222,42 +250,73 @@ function renderMegaMenu() {
   const activeCat = CATEGORIES.find((c) => c.id === state.megaActiveCatId) || CATEGORIES[0];
   const activeSub = activeCat.subcategories.find((s) => s.id === state.megaActiveSubId) || activeCat.subcategories[0];
 
-  l1.innerHTML = CATEGORIES.map((c) => `
-    <li>
-      <button type="button" class="mega-item-btn ${c.id === activeCat.id ? 'is-active' : ''}" data-mega-cat="${c.id}">
-        <span>${c.name}</span>
-        <span>&#8250;</span>
-      </button>
-    </li>
-  `).join('');
+  if (forceRebuild || !l1.children.length) {
+    l1.innerHTML = CATEGORIES.map((c) => `
+      <li>
+        <button type="button" class="mega-item-btn ${c.id === activeCat.id ? 'is-active' : ''}" data-mega-cat="${c.id}">
+          <span>${c.name}</span>
+          <span>&#8250;</span>
+        </button>
+      </li>
+    `).join('');
+  } else {
+    l1.querySelectorAll('[data-mega-cat]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.megaCat === activeCat.id);
+    });
+  }
 
-  l2.innerHTML = activeCat.subcategories.map((s) => `
-    <li>
-      <button type="button" class="mega-item-btn ${s.id === activeSub.id ? 'is-active' : ''}" data-mega-cat="${activeCat.id}" data-mega-sub="${s.id}">
-        <span>${s.name}</span>
-        <span>&#8250;</span>
-      </button>
-    </li>
-  `).join('');
+  if (forceRebuild || lastRenderedMegaCatId !== activeCat.id || !l2.children.length) {
+    l2.innerHTML = activeCat.subcategories.map((s) => `
+      <li>
+        <button type="button" class="mega-item-btn ${s.id === activeSub.id ? 'is-active' : ''}" data-mega-cat="${activeCat.id}" data-mega-sub="${s.id}">
+          <span>${s.name}</span>
+          <span>&#8250;</span>
+        </button>
+      </li>
+    `).join('');
+  } else {
+    l2.querySelectorAll('[data-mega-sub]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.megaSub === activeSub.id);
+    });
+  }
 
-  const modes = [
-    { id: 'ready', title: 'Plain & Wholesale', desc: 'Ready stock • Fast dispatch', image: './images/pb-kraft-brown-twisted.webp' },
-    { id: 'print', title: 'Just Print', desc: 'Logo print from 50–100 pcs', image: './images/bento-print-less.jpg' },
-    { id: 'custom', title: 'Customization', desc: 'Custom size, GSM & finish', image: './images/bento-custom-lab.webp' }
-  ];
+  if (forceRebuild || lastRenderedMegaCatId !== activeCat.id || lastRenderedMegaSubId !== activeSub.id) {
+    const { items, isFallback } = getExploreProductsForSelection(activeCat.id, activeSub.id);
+    const featured = items.slice(0, 4);
+    const modes = [
+      { id: 'ready', title: 'Plain & Wholesale' },
+      { id: 'print', title: 'Just Print' },
+      { id: 'custom', title: 'Customization' }
+    ];
 
-  l3.innerHTML = `
-    <div class="mega-l3-heading">${activeSub.name}</div>
-    ${modes.map((m) => `
-      <div class="mega-mode-card" data-jump-cat="${activeCat.id}" data-jump-sub="${activeSub.id}" data-jump-mode="${m.id}">
-        <div class="mega-mode-thumb"><img src="${m.image}" alt="${m.title}" class="media-photo" loading="lazy" /></div>
-        <div>
-          <strong>${m.title}</strong>
-          <span>${m.desc}</span>
-        </div>
+    l3.innerHTML = `
+      <div class="mega-l3-header">
+        <div class="mega-l3-heading">${activeSub.name}${isFallback ? ' • Popular Picks' : ''}</div>
+        <button type="button" class="mega-view-all-btn" data-mega-view-all="1" data-jump-cat="${activeCat.id}" data-jump-sub="${activeSub.id}">View All &rarr;</button>
       </div>
-    `).join('')}
-  `;
+      <div class="mega-product-list">
+        ${featured.map((p) => `
+          <button type="button" class="mega-product-card" data-mega-product="${p.id}">
+            <span class="mega-product-thumb">${renderMedia(p, 48, 'media-photo')}</span>
+            <span class="mega-product-info">
+              <strong>${p.title}</strong>
+              <small>${formatInr(p.minPrice)}/pc &bull; MOQ ${p.moq}</small>
+            </span>
+            <span class="mega-product-arrow">Open &rarr;</span>
+            <span class="mega-product-dwell" aria-hidden="true"></span>
+          </button>
+        `).join('')}
+      </div>
+      <div class="mega-mode-strip">
+        ${modes.map((m) => `
+          <button type="button" class="mega-mode-pill" data-jump-cat="${activeCat.id}" data-jump-sub="${activeSub.id}" data-jump-mode="${m.id}">${m.title}</button>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  lastRenderedMegaCatId = activeCat.id;
+  lastRenderedMegaSubId = activeSub.id;
 }
 
 function openMegaMenu() {
@@ -268,13 +327,15 @@ function openMegaMenu() {
   renderMegaMenu();
 }
 
-function scheduleCloseMegaMenu() {
+function scheduleCloseMegaMenu(delayMs = 260) {
   clearTimeout(megaCloseTimer);
+  clearTimeout(megaPreviewTimer);
+  clearTimeout(megaProductDwellTimer);
   megaCloseTimer = setTimeout(() => {
     state.megaOpen = false;
     document.getElementById('exploreWrapper').classList.remove('open');
     document.getElementById('exploreBtn').setAttribute('aria-expanded', 'false');
-  }, 300);
+  }, delayMs);
 }
 
 function renderMobileDrawer() {
@@ -368,10 +429,8 @@ function updateLiveSearch(query) {
 // INTERACTIVE CATALOG FACETED FILTER, SORT & PAGINATION
 // =========================================================
 function getBaseCatalogPool() {
-  return PRODUCTS.filter((p) => {
-    if (p.active === false) return false;
-    if (state.catalog.category !== 'all' && p.category !== state.catalog.category) return false;
-    if (state.catalog.subcategory && p.subcategory !== state.catalog.subcategory) return false;
+  const activePool = PRODUCTS.filter((p) => p.active !== false);
+  const matchesQuery = (p) => {
     if (state.catalog.mode !== 'all' && !p.modes.includes(state.catalog.mode)) return false;
     if (state.catalog.searchQuery) {
       const q = state.catalog.searchQuery.toLowerCase();
@@ -379,7 +438,21 @@ function getBaseCatalogPool() {
       if (!hay.includes(q)) return false;
     }
     return true;
+  };
+
+  let list = activePool.filter((p) => {
+    if (state.catalog.category !== 'all' && p.category !== state.catalog.category) return false;
+    if (state.catalog.subcategory && p.subcategory !== state.catalog.subcategory) return false;
+    return matchesQuery(p);
   });
+
+  if (!list.length && state.catalog.subcategory && state.catalog.category !== 'all') {
+    list = activePool.filter((p) => p.category === state.catalog.category && matchesQuery(p));
+  }
+  if (!list.length && state.catalog.category !== 'all' && RELATED_CATEGORY_MAP[state.catalog.category]) {
+    list = activePool.filter((p) => p.category === RELATED_CATEGORY_MAP[state.catalog.category] && matchesQuery(p));
+  }
+  return list;
 }
 
 function getFilteredCatalogItems() {
@@ -512,7 +585,7 @@ function renderCatalogView() {
   if (window.rpbObserveReveals) window.rpbObserveReveals();
 }
 
-function openCatalog({ category = 'all', subcategory = null, mode = 'all', searchQuery = '' } = {}) {
+function openCatalog({ category = 'all', subcategory = null, mode = 'all', searchQuery = '', scroll = true } = {}) {
   state.view = 'catalog';
   state.catalog.category = category;
   state.catalog.subcategory = subcategory;
@@ -525,7 +598,9 @@ function openCatalog({ category = 'all', subcategory = null, mode = 'all', searc
   document.getElementById('homeView').classList.add('hidden');
   document.getElementById('catalogView').classList.remove('hidden');
   renderCatalogView();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (scroll) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 }
 
 function openHome() {
@@ -738,15 +813,40 @@ function bindEvents() {
   // Explore 3-Level Mega Menu
   const exploreWrap = document.getElementById('exploreWrapper');
   exploreWrap.addEventListener('mouseenter', openMegaMenu);
-  exploreWrap.addEventListener('mouseleave', scheduleCloseMegaMenu);
+  exploreWrap.addEventListener('mouseleave', () => scheduleCloseMegaMenu(260));
   document.getElementById('exploreBtn').addEventListener('click', () => {
-    state.megaOpen ? scheduleCloseMegaMenu() : openMegaMenu();
+    state.megaOpen ? scheduleCloseMegaMenu(0) : openMegaMenu();
   });
 
-  document.getElementById('megaMenu').addEventListener('mouseover', (e) => {
+  const megaMenuEl = document.getElementById('megaMenu');
+  megaMenuEl.addEventListener('mouseover', (e) => {
+    clearTimeout(megaCloseTimer);
+
+    const prodCard = e.target.closest('[data-mega-product]');
+    if (prodCard) {
+      if (megaProductDwellTimer && megaProductDwellTimer.productId === prodCard.dataset.megaProduct) return;
+      clearTimeout(megaProductDwellTimer && megaProductDwellTimer.id);
+      megaMenuEl.querySelectorAll('.mega-product-card.is-dwelling').forEach((el) => el.classList.remove('is-dwelling'));
+      prodCard.classList.add('is-dwelling');
+      const pid = prodCard.dataset.megaProduct;
+      const tId = setTimeout(() => {
+        prodCard.classList.remove('is-dwelling');
+        scheduleCloseMegaMenu(0);
+        openCatalog({ category: state.megaActiveCatId, subcategory: state.megaActiveSubId, scroll: true });
+        openProductModal(pid);
+      }, 520);
+      megaProductDwellTimer = { id: tId, productId: pid };
+      return;
+    }
+
+    if (megaProductDwellTimer) {
+      clearTimeout(megaProductDwellTimer.id);
+      megaProductDwellTimer = null;
+      megaMenuEl.querySelectorAll('.mega-product-card.is-dwelling').forEach((el) => el.classList.remove('is-dwelling'));
+    }
+
     const btn = e.target.closest('[data-mega-cat]');
     if (!btn) return;
-    clearTimeout(megaCloseTimer);
     if (btn.dataset.megaSub) {
       state.megaActiveCatId = btn.dataset.megaCat;
       state.megaActiveSubId = btn.dataset.megaSub;
@@ -756,25 +856,55 @@ function bindEvents() {
       state.megaActiveSubId = cat.subcategories[0].id;
     }
     renderMegaMenu();
+
+    clearTimeout(megaPreviewTimer);
+    megaPreviewTimer = setTimeout(() => {
+      openCatalog({
+        category: state.megaActiveCatId,
+        subcategory: state.megaActiveSubId,
+        scroll: false
+      });
+    }, 160);
   });
 
-  document.getElementById('megaMenu').addEventListener('click', (e) => {
+  megaMenuEl.addEventListener('mouseleave', () => {
+    if (megaProductDwellTimer) {
+      clearTimeout(megaProductDwellTimer.id);
+      megaProductDwellTimer = null;
+    }
+    megaMenuEl.querySelectorAll('.mega-product-card.is-dwelling').forEach((el) => el.classList.remove('is-dwelling'));
+  });
+
+  megaMenuEl.addEventListener('click', (e) => {
+    const prodCard = e.target.closest('[data-mega-product]');
+    if (prodCard) {
+      scheduleCloseMegaMenu(0);
+      openCatalog({
+        category: state.megaActiveCatId,
+        subcategory: state.megaActiveSubId,
+        scroll: true
+      });
+      openProductModal(prodCard.dataset.megaProduct);
+      return;
+    }
     const modeCard = e.target.closest('[data-jump-cat]');
     if (modeCard) {
-      scheduleCloseMegaMenu();
+      scheduleCloseMegaMenu(0);
       openCatalog({
         category: modeCard.dataset.jumpCat,
-        subcategory: modeCard.dataset.jumpSub,
-        mode: modeCard.dataset.jumpMode
+        subcategory: modeCard.dataset.jumpSub || null,
+        mode: modeCard.dataset.jumpMode || 'all',
+        scroll: true
       });
       return;
     }
     const catBtn = e.target.closest('[data-mega-cat]');
     if (catBtn) {
-      scheduleCloseMegaMenu();
+      scheduleCloseMegaMenu(0);
       openCatalog({
         category: catBtn.dataset.megaCat,
-        subcategory: catBtn.dataset.megaSub || null
+        subcategory: catBtn.dataset.megaSub || null,
+        scroll: true
       });
     }
   });
@@ -1128,16 +1258,31 @@ function bindEvents() {
     document.getElementById('tabMobileBtn').classList.remove('active');
     document.getElementById('authEmailGroup').classList.remove('hidden');
     document.getElementById('authMobileGroup').classList.add('hidden');
+    document.getElementById('useEmailPasswordBtn')?.classList.remove('hidden');
   });
   document.getElementById('tabMobileBtn').addEventListener('click', () => {
     document.getElementById('tabMobileBtn').classList.add('active');
     document.getElementById('tabEmailBtn').classList.remove('active');
     document.getElementById('authMobileGroup').classList.remove('hidden');
     document.getElementById('authEmailGroup').classList.add('hidden');
+    document.getElementById('useEmailPasswordBtn')?.classList.add('hidden');
+  });
+  document.getElementById('useEmailPasswordBtn')?.addEventListener('click', () => {
+    const email = document.getElementById('authEmailInput').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      document.getElementById('authEmailError').textContent = 'Enter your Email ID first, then click password login.';
+      return;
+    }
+    document.getElementById('authEmailError').textContent = '';
+    const backFromPass = document.getElementById('authBackFromPass');
+    if (backFromPass) backFromPass.innerHTML = '&larr; Change Email';
+    const passErr = document.getElementById('authPasswordError');
+    if (passErr) passErr.textContent = '';
+    showAuthStep('authStepPassword');
   });
   document.getElementById('authContinueBtn').addEventListener('click', async () => {
     const isEmail = document.getElementById('tabEmailBtn').classList.contains('active');
-    const backFromPass = document.getElementById('authBackFromPass');
+    const backFromOtp = document.getElementById('authBackFromOtp');
     if (isEmail) {
       const email = document.getElementById('authEmailInput').value.trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -1145,10 +1290,29 @@ function bindEvents() {
         return;
       }
       document.getElementById('authEmailError').textContent = '';
-      if (backFromPass) backFromPass.innerHTML = '&larr; Change Email';
-      const passErr = document.getElementById('authPasswordError');
-      if (passErr) passErr.textContent = '';
-      showAuthStep('authStepPassword');
+      try {
+        const resp = await fetch('/api/auth/request-email-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || 'Could not send email OTP.');
+        state.pendingOtpChannel = 'email';
+        state.pendingOtpProvider = data.provider || 'local-dev';
+        state.pendingOtpToken = data.otpToken || null;
+        if (backFromOtp) backFromOtp.innerHTML = '&larr; Change Email';
+        document.getElementById('authOtpError').textContent = '';
+        document.getElementById('authOtpInput').value = '';
+        const shownCode = data.previewCode;
+        document.getElementById('otpSentBanner').textContent = shownCode
+          ? `Local OTP preview for ${data.maskedEmail}: ${shownCode} (connect Supabase/Gmail/Brevo in .env for real inbox delivery)`
+          : `6-digit One-Time Password sent to ${data.maskedEmail} via ${data.provider || 'Email'}. Check your inbox.`;
+        showAuthStep('authStepOtp');
+        startOtpCountdown();
+      } catch (err) {
+        document.getElementById('authEmailError').textContent = err.message || 'Unable to send email OTP.';
+      }
     } else {
       const mobile = document.getElementById('authMobileInput').value.trim();
       if (!/^\d{10}$/.test(mobile)) {
@@ -1164,12 +1328,15 @@ function bindEvents() {
         });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error || 'Could not send verification code.');
+        state.pendingOtpChannel = 'mobile';
+        state.pendingOtpProvider = 'sms';
         state.pendingOtpToken = data.otpToken || null;
+        if (backFromOtp) backFromOtp.innerHTML = '&larr; Change Number';
         document.getElementById('authOtpError').textContent = '';
         document.getElementById('authOtpInput').value = '';
         const shownCode = data.previewCode || data.devCode;
         document.getElementById('otpSentBanner').textContent = shownCode
-          ? `One-time verification code for ${data.maskedPhone}: ${shownCode} (valid 2 mins, single use)`
+          ? `Local OTP preview for ${data.maskedPhone}: ${shownCode} (valid 2 mins, single use)`
           : `One-time verification code sent via SMS to ${data.maskedPhone}.`;
         showAuthStep('authStepOtp');
         startOtpCountdown();
@@ -1221,24 +1388,32 @@ function bindEvents() {
   });
   document.getElementById('verifyOtpBtn').addEventListener('click', async () => {
     const otp = document.getElementById('authOtpInput').value.trim();
+    const email = document.getElementById('authEmailInput').value.trim();
     const mobile = document.getElementById('authMobileInput').value.trim();
     const errEl = document.getElementById('authOtpError');
-    if (!/^\d{6}$/.test(otp)) {
-      errEl.textContent = 'Enter the 6-digit one-time verification code.';
+    if (!/^\d{6,8}$/.test(otp)) {
+      errEl.textContent = 'Enter the 6-to-8 digit one-time verification code.';
       return;
     }
     try {
-      const resp = await fetch('/api/auth/verify-otp', {
+      const isEmailOtp = state.pendingOtpChannel === 'email';
+      const endpoint = isEmailOtp ? '/api/auth/verify-email-otp' : '/api/auth/verify-otp';
+      const payload = isEmailOtp
+        ? { email, code: otp, provider: state.pendingOtpProvider, otpToken: state.pendingOtpToken || undefined }
+        : { mobile, code: otp, otpToken: state.pendingOtpToken || undefined };
+      const resp = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mobile, code: otp, otpToken: state.pendingOtpToken || undefined })
+        body: JSON.stringify(payload)
       });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || 'Incorrect verification code.');
       errEl.textContent = '';
       state.pendingOtpToken = null;
       clearInterval(state.otpTimerId);
-      state.user = { label: data.label || `+91..${mobile.slice(-4)}`, phone: mobile };
+      state.user = isEmailOtp
+        ? { label: data.label || email.split('@')[0].slice(0, 12), email: data.email || email }
+        : { label: data.label || `+91..${mobile.slice(-4)}`, phone: mobile };
       saveJson(STORAGE_KEYS.USER, state.user);
       updateUserLabel();
       document.getElementById('loginModal').classList.remove('open');

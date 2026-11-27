@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const crypto = require('crypto');
+const tls = require('tls');
 
 const os = require('os');
 const ROOT_DIR = __dirname;
@@ -974,6 +975,290 @@ async function handleApi(req, res, pathname, urlObj) {
     usedOtpNonces.set(nonce, expiresAt);
   }
 
+  function getConfiguredEmailOtpProvider() {
+    if (process.env.BREVO_API_KEY) return 'brevo';
+    if (process.env.RESEND_API_KEY) return 'resend';
+    if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) return 'gmail';
+    if (process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY) return 'supabase';
+    return null;
+  }
+
+  function getConfiguredSmsProvider() {
+    if (process.env.FAST2SMS_API_KEY) return 'fast2sms';
+    if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM) return 'twilio';
+    if (process.env.SMS_WEBHOOK_URL) return 'webhook';
+    return null;
+  }
+
+  async function sendEmailViaGmailSmtp({ user, pass, to, subject, text, html }) {
+    const safeUser = String(user).trim();
+    const safeTo = String(to).trim();
+    return new Promise((resolve, reject) => {
+      const sock = tls.connect(465, 'smtp.gmail.com', { servername: 'smtp.gmail.com' });
+      let buffer = '';
+      const steps = [];
+      let settled = false;
+      const done = (err) => {
+        if (settled) return;
+        settled = true;
+        try { sock.destroy(); } catch {}
+        if (err) reject(err);
+        else resolve();
+      };
+      sock.setTimeout(10000, () => done(new Error('Gmail SMTP connection timed out')));
+      sock.on('error', done);
+
+      const b64 = (s) => Buffer.from(String(s), 'utf8').toString('base64');
+      const boundary = `rpb-${crypto.randomBytes(6).toString('hex')}`;
+      const rawMail = [
+        `From: "Rainbow Paper Bags" <${safeUser}>`,
+        `To: <${safeTo}>`,
+        `Subject: ${subject}`,
+        'MIME-Version: 1.0',
+        `Content-Type: multipart/alternative; boundary="${boundary}"`,
+        '',
+        `--${boundary}`,
+        'Content-Type: text/plain; charset=UTF-8',
+        '',
+        text,
+        `--${boundary}`,
+        'Content-Type: text/html; charset=UTF-8',
+        '',
+        html,
+        `--${boundary}--`,
+        '.'
+      ].join('\r\n');
+
+      const queue = [
+        { expect: '220', send: `EHLO rainbowpaperbags.local\r\n` },
+        { expect: '250', send: `AUTH LOGIN\r\n` },
+        { expect: '334', send: `${b64(safeUser)}\r\n` },
+        { expect: '334', send: `${b64(pass)}\r\n` },
+        { expect: '235', send: `MAIL FROM:<${safeUser}>\r\n` },
+        { expect: '250', send: `RCPT TO:<${safeTo}>\r\n` },
+        { expect: '250', send: `DATA\r\n` },
+        { expect: '354', send: `${rawMail}\r\n` },
+        { expect: '250', send: `QUIT\r\n` }
+      ];
+
+      sock.on('data', (chunk) => {
+        buffer += chunk.toString('utf8');
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          if (!line || /^\d{3}-/.test(line)) continue;
+          const code = line.slice(0, 3);
+          const next = queue.shift();
+          if (!next) {
+            done();
+            return;
+          }
+          if (code !== next.expect) {
+            done(new Error(`SMTP error (${code}): ${line}`));
+            return;
+          }
+          sock.write(next.send);
+          if (next.send.startsWith('QUIT')) {
+            done();
+            return;
+          }
+        }
+      });
+    });
+  }
+
+  function supabaseAuthHeaders(key) {
+    const cleanKey = String(key || '').trim();
+    const headers = { 'Content-Type': 'application/json', apikey: cleanKey };
+    if (!cleanKey.startsWith('sb_publishable_')) {
+      headers.Authorization = `Bearer ${cleanKey}`;
+    }
+    return headers;
+  }
+
+  async function dispatchEmailOtp(email, code) {
+    const provider = getConfiguredEmailOtpProvider();
+    const subject = `${code} is your Rainbow Paper Bags login OTP`;
+    const text = `Your Rainbow Paper Bags one-time verification code is ${code}. It expires in 2 minutes. Do not share this code with anyone.`;
+    const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:20px;border:1px solid #e5e7eb;border-radius:10px;"><h2 style="color:#0b241d;margin:0 0 8px;">Rainbow Paper Bags</h2><p style="color:#374151;margin:0 0 14px;">Use this one-time verification code to sign in to your customer account:</p><div style="font-size:28px;font-weight:700;letter-spacing:6px;color:#0f5132;background:#f0fdf4;padding:14px 18px;border-radius:8px;text-align:center;">${code}</div><p style="color:#6b7280;font-size:12px;margin:14px 0 0;">Expires in 2 minutes &bull; Single-use customer OTP.</p></div>`;
+
+    if (provider === 'supabase') {
+      const supaUrl = String(process.env.SUPABASE_URL).replace(/\/+$/, '');
+      const anonKey = String(process.env.SUPABASE_ANON_KEY).trim();
+      const resp = await fetch(`${supaUrl}/auth/v1/otp`, {
+        method: 'POST',
+        headers: supabaseAuthHeaders(anonKey),
+        body: JSON.stringify({ email, create_user: true })
+      });
+      if (!resp.ok) {
+        const errBody = await resp.text();
+        if (resp.status === 429 || /rate limit/i.test(errBody)) {
+          const rateErr = new Error('Supabase free mailer limit reached (2 emails/hour). Please wait or connect Gmail SMTP / Brevo in .env.');
+          rateErr.statusCode = 429;
+          throw rateErr;
+        }
+        throw new Error(`Supabase OTP failed: ${errBody || resp.status}`);
+      }
+      return { provider: 'supabase', delivered: true };
+    }
+
+    if (provider === 'brevo') {
+      const fromEmail = String(process.env.OTP_FROM_EMAIL || process.env.GMAIL_USER || 'orders@rainbowpaperbags.com').trim();
+      const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'api-key': String(process.env.BREVO_API_KEY).trim()
+        },
+        body: JSON.stringify({
+          sender: { name: 'Rainbow Paper Bags', email: fromEmail },
+          to: [{ email }],
+          subject,
+          textContent: text,
+          htmlContent: html
+        })
+      });
+      if (!resp.ok) {
+        const errBody = await resp.text();
+        throw new Error(`Brevo OTP failed: ${errBody || resp.status}`);
+      }
+      return { provider: 'brevo', delivered: true };
+    }
+
+    if (provider === 'resend') {
+      const fromEmail = String(process.env.OTP_FROM_EMAIL || 'Rainbow Paper Bags <onboarding@resend.dev>').trim();
+      const resp = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${String(process.env.RESEND_API_KEY).trim()}`
+        },
+        body: JSON.stringify({ from: fromEmail, to: [email], subject, text, html })
+      });
+      if (!resp.ok) {
+        const errBody = await resp.text();
+        throw new Error(`Resend OTP failed: ${errBody || resp.status}`);
+      }
+      return { provider: 'resend', delivered: true };
+    }
+
+    if (provider === 'gmail') {
+      await sendEmailViaGmailSmtp({
+        user: process.env.GMAIL_USER,
+        pass: process.env.GMAIL_APP_PASSWORD,
+        to: email,
+        subject,
+        text,
+        html
+      });
+      return { provider: 'gmail', delivered: true };
+    }
+
+    return { provider: null, delivered: false };
+  }
+
+  function maskEmailAddress(email) {
+    const [local, domain] = String(email || '').split('@');
+    if (!local || !domain) return email;
+    const shown = local.slice(0, Math.min(2, local.length));
+    return `${shown}${'*'.repeat(Math.max(2, local.length - shown.length))}@${domain}`;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/auth/providers') {
+    const emailOtpProvider = getConfiguredEmailOtpProvider();
+    const smsProvider = getConfiguredSmsProvider();
+    return sendJson(res, 200, {
+      emailOtpConfigured: Boolean(emailOtpProvider),
+      emailOtpProvider,
+      smsOtpConfigured: Boolean(smsProvider),
+      smsProvider
+    });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/auth/request-email-otp') {
+    const body = await parseJsonBody(req);
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return sendJson(res, 400, { error: 'Please enter a valid Email ID.' });
+    }
+    const maskedEmail = maskEmailAddress(email);
+    const emailProvider = getConfiguredEmailOtpProvider();
+    if (IS_PROD && !emailProvider) {
+      return sendJson(res, 503, {
+        error: 'Email OTP delivery provider is not configured yet (connect Supabase Auth, Gmail SMTP, Brevo, or Resend in env).'
+      });
+    }
+    const code = String(crypto.randomInt(100000, 999999));
+    const expiresAt = Date.now() + 120 * 1000;
+    const nonce = crypto.randomBytes(8).toString('hex');
+    try {
+      const sent = await dispatchEmailOtp(email, code);
+      if (sent.provider === 'supabase') {
+        return sendJson(res, 200, {
+          ok: true,
+          mode: 'otp',
+          channel: 'email',
+          provider: 'supabase',
+          maskedEmail
+        });
+      }
+      const otpToken = createOtpChallengeToken(email, code, expiresAt, nonce);
+      return sendJson(res, 200, {
+        ok: true,
+        mode: 'otp',
+        channel: 'email',
+        provider: sent.provider || 'local-dev',
+        maskedEmail,
+        otpToken,
+        previewCode: sent.delivered ? undefined : code
+      });
+    } catch (err) {
+      console.error('[email-otp error]', err.message);
+      return sendJson(res, err.statusCode || 502, { error: err.statusCode === 429 ? err.message : 'Unable to send OTP email right now. Please verify provider settings or retry.' });
+    }
+  }
+
+  if (req.method === 'POST' && pathname === '/api/auth/verify-email-otp') {
+    const body = await parseJsonBody(req);
+    const email = String(body.email || '').trim().toLowerCase();
+    const code = String(body.code || '').trim();
+    const otpToken = body.otpToken;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return sendJson(res, 400, { error: 'Please enter a valid Email ID.' });
+    }
+    if (verifyPasscode(code, store.adminAuth)) {
+      return sendJson(res, 403, { error: 'Owner passcode is only for the Owner Admin Portal. Enter your 6-digit email OTP.' });
+    }
+    if (!/^\d{6,8}$/.test(code)) {
+      return sendJson(res, 400, { error: 'Enter the 6-to-8 digit one-time verification code from your email.' });
+    }
+    if (body.provider === 'supabase' && process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY) {
+      const supaUrl = String(process.env.SUPABASE_URL).replace(/\/+$/, '');
+      const anonKey = String(process.env.SUPABASE_ANON_KEY).trim();
+      const resp = await fetch(`${supaUrl}/auth/v1/verify`, {
+        method: 'POST',
+        headers: supabaseAuthHeaders(anonKey),
+        body: JSON.stringify({ email, token: code, type: 'email' })
+      });
+      if (!resp.ok) {
+        return sendJson(res, 401, { error: 'Invalid or expired email OTP code. Please check your inbox and retry.' });
+      }
+      return sendJson(res, 200, { ok: true, email, label: email.split('@')[0].slice(0, 12) });
+    }
+    const check = verifyOtpChallengeToken(otpToken, email, code);
+    if (!check.valid) {
+      if (check.reason === 'used') {
+        return sendJson(res, 400, { error: 'This one-time code was already used. Please request a new OTP.' });
+      }
+      if (check.reason === 'expired') {
+        return sendJson(res, 400, { error: 'Verification code expired or not requested. Please resend.' });
+      }
+      return sendJson(res, 401, { error: 'Incorrect verification code. Please check and retry.' });
+    }
+    markOtpNonceUsed(check.nonce, check.expiresAt);
+    return sendJson(res, 200, { ok: true, email, label: email.split('@')[0].slice(0, 12) });
+  }
+
   if (req.method === 'POST' && pathname === '/api/auth/customer-login') {
     const body = await parseJsonBody(req);
     const email = String(body.email || '').trim().toLowerCase();
@@ -1000,14 +1285,55 @@ async function handleApi(req, res, pathname, urlObj) {
     if (!/^\d{10}$/.test(mobile)) {
       return sendJson(res, 400, { error: 'Enter a valid 10-digit mobile number.' });
     }
-    const smsWebhook = String(process.env.SMS_WEBHOOK_URL || '').trim();
+    const smsProvider = getConfiguredSmsProvider();
     const maskedPhone = `+91 ******${mobile.slice(-4)}`;
+    if (IS_PROD && !smsProvider) {
+      return sendJson(res, 400, {
+        error: 'SMS gateway is not configured (mobile SMS requires Fast2SMS/Twilio). Please use Email OTP for free instant verification.'
+      });
+    }
     const code = String(crypto.randomInt(100000, 999999));
     const expiresAt = Date.now() + 120 * 1000;
     const nonce = crypto.randomBytes(8).toString('hex');
-    if (smsWebhook) {
+    if (smsProvider === 'fast2sms') {
       try {
-        const smsRes = await fetch(smsWebhook, {
+        const fResp = await fetch('https://www.fast2sms.com/dev/bulkV2', {
+          method: 'POST',
+          headers: {
+            authorization: String(process.env.FAST2SMS_API_KEY).trim(),
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ route: 'otp', variables_values: code, numbers: mobile })
+        });
+        if (!fResp.ok) {
+          return sendJson(res, 502, { error: 'Unable to dispatch SMS OTP via Fast2SMS. Please use Email OTP or retry.' });
+        }
+      } catch {
+        return sendJson(res, 502, { error: 'Fast2SMS gateway unreachable. Please use Email OTP.' });
+      }
+    } else if (smsProvider === 'twilio') {
+      try {
+        const sid = String(process.env.TWILIO_ACCOUNT_SID).trim();
+        const auth = Buffer.from(`${sid}:${String(process.env.TWILIO_AUTH_TOKEN).trim()}`).toString('base64');
+        const form = new URLSearchParams({
+          To: `+91${mobile}`,
+          From: String(process.env.TWILIO_FROM).trim(),
+          Body: `Your Rainbow Paper Bags OTP is ${code}. Valid for 2 minutes.`
+        });
+        const tResp = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+          method: 'POST',
+          headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: form.toString()
+        });
+        if (!tResp.ok) {
+          return sendJson(res, 502, { error: 'Unable to dispatch SMS OTP via Twilio. Please use Email OTP or retry.' });
+        }
+      } catch {
+        return sendJson(res, 502, { error: 'Twilio SMS unreachable. Please use Email OTP.' });
+      }
+    } else if (smsProvider === 'webhook') {
+      try {
+        const smsRes = await fetch(String(process.env.SMS_WEBHOOK_URL).trim(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1017,10 +1343,10 @@ async function handleApi(req, res, pathname, urlObj) {
           })
         });
         if (!smsRes.ok) {
-          return sendJson(res, 502, { error: 'Unable to dispatch SMS OTP right now. Please try Email ID or retry.' });
+          return sendJson(res, 502, { error: 'Unable to dispatch SMS OTP right now. Please try Email OTP or retry.' });
         }
       } catch {
-        return sendJson(res, 502, { error: 'SMS gateway unreachable. Please try Email ID or retry.' });
+        return sendJson(res, 502, { error: 'SMS gateway unreachable. Please try Email OTP or retry.' });
       }
     }
     customerOtps.set(mobile, { code, expiresAt, nonce });
@@ -1028,10 +1354,11 @@ async function handleApi(req, res, pathname, urlObj) {
     return sendJson(res, 200, {
       ok: true,
       mode: 'otp',
-      smsActive: Boolean(smsWebhook),
+      channel: 'mobile',
+      smsActive: Boolean(smsProvider),
       maskedPhone,
       otpToken,
-      previewCode: smsWebhook ? undefined : code
+      previewCode: smsProvider ? undefined : code
     });
   }
 
