@@ -931,21 +931,81 @@ async function handleApi(req, res, pathname, urlObj) {
     return sendJson(res, 201, { quotation });
   }
 
-  // 8b. Customer Mobile OTP Verification Endpoints
-  if (req.method === 'POST' && pathname === '/api/auth/request-otp') {
-    if (IS_PROD && !process.env.SMS_WEBHOOK_URL) {
-      return sendJson(res, 400, { error: 'SMS verification is not active in production yet. Please sign in with Email ID.' });
+  // 8b. Customer Mobile Auth & Optional SMS OTP Endpoints
+  function otpSigningKey() {
+    return String((store && store.adminAuth && store.adminAuth.passcodeHash) || process.env.ADMIN_PASSCODE || 'rpb-otp-v1');
+  }
+
+  function createOtpChallengeToken(mobile, code, expiresAt) {
+    const payload = Buffer.from(JSON.stringify({ m: mobile, e: expiresAt }), 'utf8').toString('base64url');
+    const sig = crypto.createHmac('sha256', otpSigningKey()).update(`${payload}:${code}`).digest('hex');
+    return `${payload}.${sig}`;
+  }
+
+  function verifyOtpChallengeToken(token, mobile, code) {
+    if (!token || typeof token !== 'string' || !token.includes('.')) return { valid: false, reason: 'missing' };
+    const [payload, sig] = token.split('.');
+    try {
+      const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      if (!data || data.m !== mobile) return { valid: false, reason: 'mismatch' };
+      if (!data.e || Number(data.e) < Date.now()) return { valid: false, reason: 'expired' };
+      const expectedSig = crypto.createHmac('sha256', otpSigningKey()).update(`${payload}:${code}`).digest('hex');
+      const a = Buffer.from(String(sig), 'hex');
+      const b = Buffer.from(expectedSig, 'hex');
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return { valid: false, reason: 'wrong' };
+      }
+      return { valid: true };
+    } catch {
+      return { valid: false, reason: 'invalid' };
     }
+  }
+
+  if (req.method === 'POST' && pathname === '/api/auth/request-otp') {
     const body = await parseJsonBody(req);
     const mobile = normalizePhone(body.mobile);
     if (!/^\d{10}$/.test(mobile)) {
       return sendJson(res, 400, { error: 'Enter a valid 10-digit mobile number.' });
     }
+    const smsWebhook = String(process.env.SMS_WEBHOOK_URL || '').trim();
+    const maskedPhone = `+91 ******${mobile.slice(-4)}`;
+    // In production without an SMS gateway, fall back cleanly to Mobile + Password sign-in
+    if (IS_PROD && !smsWebhook) {
+      return sendJson(res, 200, {
+        ok: true,
+        mode: 'password',
+        smsActive: false,
+        maskedPhone
+      });
+    }
     const code = String(crypto.randomInt(100000, 999999));
-    customerOtps.set(mobile, { code, expiresAt: Date.now() + 120 * 1000 });
+    const expiresAt = Date.now() + 120 * 1000;
+    if (smsWebhook) {
+      try {
+        const smsRes = await fetch(smsWebhook, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mobile: `+91${mobile}`,
+            code,
+            message: `Your Rainbow Paper Bags verification code is ${code}. Valid for 2 minutes.`
+          })
+        });
+        if (!smsRes.ok) {
+          return sendJson(res, 502, { error: 'Unable to dispatch SMS OTP right now. Please try Email ID or retry.' });
+        }
+      } catch {
+        return sendJson(res, 502, { error: 'SMS gateway unreachable. Please try Email ID or retry.' });
+      }
+    }
+    customerOtps.set(mobile, { code, expiresAt });
+    const otpToken = createOtpChallengeToken(mobile, code, expiresAt);
     return sendJson(res, 200, {
       ok: true,
-      maskedPhone: `+91 ******${mobile.slice(-4)}`,
+      mode: 'otp',
+      smsActive: Boolean(smsWebhook),
+      maskedPhone,
+      otpToken,
       devCode: IS_PROD ? undefined : code
     });
   }
@@ -954,6 +1014,18 @@ async function handleApi(req, res, pathname, urlObj) {
     const body = await parseJsonBody(req);
     const mobile = normalizePhone(body.mobile);
     const code = String(body.code || '').trim();
+    const otpToken = body.otpToken;
+    if (otpToken) {
+      const check = verifyOtpChallengeToken(otpToken, mobile, code);
+      if (!check.valid) {
+        if (check.reason === 'expired') {
+          return sendJson(res, 400, { error: 'Verification code expired or not requested. Please resend.' });
+        }
+        return sendJson(res, 401, { error: 'Incorrect verification code. Please check and retry.' });
+      }
+      customerOtps.delete(mobile);
+      return sendJson(res, 200, { ok: true, mobile, label: `+91..${mobile.slice(-4)}` });
+    }
     const record = customerOtps.get(mobile);
     if (!record || record.expiresAt < Date.now()) {
       customerOtps.delete(mobile);

@@ -1097,6 +1097,7 @@ function bindEvents() {
   });
   document.getElementById('authContinueBtn').addEventListener('click', async () => {
     const isEmail = document.getElementById('tabEmailBtn').classList.contains('active');
+    const backFromPass = document.getElementById('authBackFromPass');
     if (isEmail) {
       const email = document.getElementById('authEmailInput').value.trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -1104,6 +1105,7 @@ function bindEvents() {
         return;
       }
       document.getElementById('authEmailError').textContent = '';
+      if (backFromPass) backFromPass.innerHTML = '&larr; Change Email';
       const passErr = document.getElementById('authPasswordError');
       if (passErr) passErr.textContent = '';
       showAuthStep('authStepPassword');
@@ -1121,7 +1123,15 @@ function bindEvents() {
           body: JSON.stringify({ mobile })
         });
         const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || 'Could not send verification code.');
+        if (!resp.ok) throw new Error(data.error || 'Could not continue with mobile number.');
+        if (data.mode === 'password') {
+          if (backFromPass) backFromPass.innerHTML = '&larr; Change Number';
+          const passErr = document.getElementById('authPasswordError');
+          if (passErr) passErr.textContent = '';
+          showAuthStep('authStepPassword');
+          return;
+        }
+        state.pendingOtpToken = data.otpToken || null;
         document.getElementById('otpSentBanner').textContent = data.devCode
           ? `Verification code sent to ${data.maskedPhone} (Local OTP: ${data.devCode})`
           : `Verification code dispatched to ${data.maskedPhone}. Please check your SMS.`;
@@ -1145,7 +1155,9 @@ function bindEvents() {
     btn.textContent = show ? 'Hide' : 'Show';
   });
   document.getElementById('authSignInBtn').addEventListener('click', () => {
+    const isEmail = document.getElementById('tabEmailBtn').classList.contains('active');
     const email = document.getElementById('authEmailInput').value.trim();
+    const mobile = document.getElementById('authMobileInput').value.trim();
     const pwd = document.getElementById('authPasswordInput').value;
     const errEl = document.getElementById('authPasswordError');
     if (pwd.length < 6) {
@@ -1153,7 +1165,9 @@ function bindEvents() {
       return;
     }
     if (errEl) errEl.textContent = '';
-    state.user = { label: email.split('@')[0].slice(0, 12), email };
+    state.user = isEmail
+      ? { label: email.split('@')[0].slice(0, 12), email }
+      : { label: `+91..${mobile.slice(-4)}`, phone: mobile };
     saveJson(STORAGE_KEYS.USER, state.user);
     updateUserLabel();
     document.getElementById('loginModal').classList.remove('open');
@@ -1173,11 +1187,12 @@ function bindEvents() {
       const resp = await fetch('/api/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mobile, code: otp })
+        body: JSON.stringify({ mobile, code: otp, otpToken: state.pendingOtpToken || undefined })
       });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || 'Incorrect verification code.');
       errEl.textContent = '';
+      state.pendingOtpToken = null;
       clearInterval(state.otpTimerId);
       state.user = { label: data.label || `+91..${mobile.slice(-4)}`, phone: mobile };
       saveJson(STORAGE_KEYS.USER, state.user);
