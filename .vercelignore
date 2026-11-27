@@ -1,0 +1,10 @@
+.env
+.github/
+db/
+uploads/
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+render.yaml
+README.md

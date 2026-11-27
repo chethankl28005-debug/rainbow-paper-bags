@@ -1,0 +1,14 @@
+{
+  "name": "rainbow-paper-bags",
+  "version": "1.0.0",
+  "description": "Rainbow Paper Bags ecommerce platform - eco-friendly kraft bags, food packaging, custom paper bag builder, bulk quotations, order tracking, and admin dashboard.",
+  "private": true,
+  "main": "server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check data.js && node --check app.js && node --check features.js"
+  }
+}

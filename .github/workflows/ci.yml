@@ -1,0 +1,51 @@
+name: Rainbow Paper Bags CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Syntax checks
+        run: npm run check
+
+      - name: Security and API smoke check
+        env:
+          ADMIN_PASSCODE: ci-test-passcode-999
+          PORT: '4190'
+        run: |
+          node -e "
+            const fs = require('fs');
+            const html = fs.readFileSync('index.html', 'utf8');
+            if (/shekar|rainbow-admin-2026/i.test(html)) {
+              throw new Error('Admin passcode must never appear in index.html');
+            }
+            const { spawn } = require('child_process');
+            const http = require('http');
+            const srv = spawn(process.execPath, ['server.js'], { env: process.env });
+            let tested = false;
+            srv.stdout.on('data', (d) => {
+              if (!tested && d.toString().includes('running at')) {
+                tested = true;
+                http.get('http://127.0.0.1:4190/api/health', (res) => {
+                  if (res.statusCode !== 200) process.exit(1);
+                  srv.kill();
+                  process.exit(0);
+                });
+              }
+            });
+            setTimeout(() => { srv.kill(); process.exit(1); }, 8000);
+          "

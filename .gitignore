@@ -1,0 +1,9 @@
+.env
+node_modules/
+db/
+uploads/
+*.log
+.DS_Store
+Thumbs.db
+
+.vercel

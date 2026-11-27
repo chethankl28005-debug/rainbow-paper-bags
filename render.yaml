@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: rainbow-paper-bags
+    runtime: node
+    plan: free
+    buildCommand: ""
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ADMIN_PASSCODE
+        sync: false
