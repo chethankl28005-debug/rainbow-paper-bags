@@ -20,6 +20,23 @@
   <!-- Mobile Drawer Backdrop -->
   <div id="menuOverlay" class="menu-overlay" aria-hidden="true"></div>
 
+  <!-- Mobile Slide-Out Drawer (outside sticky header stacking context so overlay never blocks clicks) -->
+  <aside id="mobileDrawer" class="mobile-drawer" aria-hidden="true">
+    <div class="mobile-drawer-head">
+      <strong>Rainbow Menu &amp; Categories</strong>
+      <button id="closeMobileDrawer" type="button" aria-label="Close menu">&times;</button>
+    </div>
+    <div class="mobile-drawer-shortcuts">
+      <button type="button" class="drawer-shortcut-btn" data-route="custom">Custom Paper Bags</button>
+      <button type="button" class="drawer-shortcut-btn" data-route="quote">Bulk Quotation</button>
+      <button type="button" class="drawer-shortcut-btn" data-route="track">Track Order</button>
+      <button type="button" class="drawer-shortcut-btn" data-route="account">My Account &amp; Saved</button>
+      <button type="button" class="drawer-shortcut-btn" data-route="contact">Contact Us</button>
+      <button id="mobileLogoutBtn" type="button" class="drawer-shortcut-btn drawer-logout-btn hidden">Sign Out</button>
+    </div>
+    <div id="mobileDrawerCategories" class="mobile-drawer-list"></div>
+  </aside>
+
   <!-- Sticky Header -->
   <header id="header-layout" class="header-v1">
     <div id="announcementBar" class="announcement-bar">
@@ -147,22 +164,6 @@
       </div>
     </div>
 
-    <!-- Mobile Slide-Out Drawer -->
-    <aside id="mobileDrawer" class="mobile-drawer" aria-hidden="true">
-      <div class="mobile-drawer-head">
-        <strong>Rainbow Menu &amp; Categories</strong>
-        <button id="closeMobileDrawer" type="button" aria-label="Close menu">&times;</button>
-      </div>
-      <div class="mobile-drawer-shortcuts">
-        <button type="button" class="drawer-shortcut-btn" data-route="custom">Custom Paper Bags</button>
-        <button type="button" class="drawer-shortcut-btn" data-route="quote">Bulk Quotation</button>
-        <button type="button" class="drawer-shortcut-btn" data-route="track">Track Order</button>
-        <button type="button" class="drawer-shortcut-btn" data-route="account">My Account &amp; Saved</button>
-        <button type="button" class="drawer-shortcut-btn" data-route="contact">Contact Us</button>
-        <button id="mobileLogoutBtn" type="button" class="drawer-shortcut-btn drawer-logout-btn hidden">Sign Out</button>
-      </div>
-      <div id="mobileDrawerCategories" class="mobile-drawer-list"></div>
-    </aside>
     <div id="scrollProgressBar" class="scroll-progress-bar" aria-hidden="true"></div>
   </header>
 
