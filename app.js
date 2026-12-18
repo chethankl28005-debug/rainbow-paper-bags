@@ -377,8 +377,38 @@ function renderMobileDrawer() {
   });
 }
 
+function renderMobileCategoryStrip() {
+  const strip = document.getElementById('mobileCategoryStrip');
+  if (!strip) return;
+  const showStrip = state.view === 'home' || state.view === 'catalog';
+  strip.classList.toggle('is-hidden-route', !showStrip);
+  if (!showStrip) return;
+
+  const activeCat = state.view === 'catalog' ? state.catalog.category : 'home-all';
+  strip.innerHTML = `
+    <button type="button" class="mobile-strip-pill ${activeCat === 'all' || activeCat === 'home-all' ? 'is-active' : ''}" data-strip-cat="all">All</button>
+    ${CATEGORIES.map((c) => `
+      <button type="button" class="mobile-strip-pill ${activeCat === c.id ? 'is-active' : ''}" data-strip-cat="${c.id}">
+        ${c.name.replace(/ Packaging| Products| Boxes/g, '')}
+      </button>
+    `).join('')}
+  `;
+}
+
+function syncMobileDock() {
+  const dock = document.getElementById('mobileBottomDock');
+  if (!dock) return;
+  dock.querySelectorAll('[data-dock]').forEach((btn) => {
+    const key = btn.dataset.dock;
+    btn.classList.toggle('is-active', key === state.view);
+  });
+}
+window.rpbSyncMobileDock = syncMobileDock;
+
 function syncMobileDrawerState() {
   renderMobileDrawer();
+  renderMobileCategoryStrip();
+  syncMobileDock();
   const activeEl = document.querySelector('#mobileDrawer .is-active');
   if (activeEl && typeof activeEl.scrollIntoView === 'function') {
     activeEl.scrollIntoView({ block: 'nearest' });
@@ -585,6 +615,15 @@ function renderCatalogView() {
     `;
   }).join('');
 
+  const activeFilterCount = Object.values(state.catalog.filters).reduce((sum, arr) => sum + arr.length, 0)
+    + (state.catalog.subcategory ? 1 : 0);
+  const filterToggle = document.getElementById('catalogFilterToggle');
+  if (filterToggle) {
+    filterToggle.textContent = activeFilterCount > 0
+      ? `Filters & Subcategories (${activeFilterCount})`
+      : 'Filters & Subcategories';
+  }
+
   // Mode pills
   document.querySelectorAll('#modePills .mode-pill').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.mode === state.catalog.mode);
@@ -732,6 +771,11 @@ function openProductModal(productId) {
 function renderCart() {
   const badge = document.getElementById('cartCountBadge');
   badge.textContent = String(state.cart.length);
+  const dockBadge = document.getElementById('dockCartBadge');
+  if (dockBadge) {
+    dockBadge.textContent = String(state.cart.length);
+    dockBadge.classList.toggle('hidden', state.cart.length === 0);
+  }
 
   const container = document.getElementById('cartItemsContainer');
   if (!state.cart.length) {
@@ -978,6 +1022,28 @@ function bindEvents() {
       subcategory: btn.dataset.mobileSub || null,
       scroll: true
     });
+  });
+
+  // Phone Category Pill Strip & Floating Bottom Dock
+  document.getElementById('mobileCategoryStrip')?.addEventListener('click', (e) => {
+    const pill = e.target.closest('[data-strip-cat]');
+    if (!pill) return;
+    openCatalog({ category: pill.dataset.stripCat, scroll: true });
+  });
+
+  document.getElementById('mobileBottomDock')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dock]');
+    if (!btn) return;
+    const action = btn.dataset.dock;
+    if (action === 'home') {
+      openHome();
+    } else if (action === 'catalog') {
+      openCatalog({ category: state.catalog.category || 'all', scroll: true });
+    } else if (action === 'cart') {
+      document.getElementById('cartDrawer').classList.add('open');
+    } else if (window.rpbNavigate) {
+      window.rpbNavigate(action);
+    }
   });
 
   // Live Search
@@ -1485,6 +1551,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderCombosAndServices();
   renderTestimonials();
   renderMobileDrawer();
+  renderMobileCategoryStrip();
+  syncMobileDock();
   renderCart();
   updateUserLabel();
   bindEvents();

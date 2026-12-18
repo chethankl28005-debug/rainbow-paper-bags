@@ -62,7 +62,8 @@
         <!-- Brand Logo -->
         <a href="#home" id="logoLink" class="brand-logo" aria-label="Rainbow Paper Bags Home">
           <span id="brandLogoMark" class="brand-logo-mark">
-            <img src="./images/rainbowpaperbags%20logo.jpg.jpeg" alt="Rainbow Paper Bags Est. 2019 — We Make India Zero Plastic" class="brand-logo-img" />
+            <img src="./images/rainbowpaperbags%20logo.jpg.jpeg"
+              alt="Rainbow Paper Bags Est. 2019 — We Make India Zero Plastic" class="brand-logo-img" />
           </span>
           <span class="brand-wordmark">
             <strong id="brandNameText">Rainbow</strong>
@@ -144,7 +145,8 @@
             </svg>
             <span id="loginBtnLabel">LOGIN</span>
           </button>
-          <button id="customerLogoutBtn" class="header-action-btn header-logout-btn hidden" type="button" aria-label="Sign out of customer account">
+          <button id="customerLogoutBtn" class="header-action-btn header-logout-btn hidden" type="button"
+            aria-label="Sign out of customer account">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
               <polyline points="16 17 21 12 16 7" />
@@ -169,6 +171,9 @@
 
   <!-- Main Content -->
   <main id="appMain" class="main-columns">
+    <!-- Phone-Only Quick Category Pill Strip -->
+    <div id="mobileCategoryStrip" class="mobile-category-strip" aria-label="Quick category browse"></div>
+
     <!-- HOME VIEW -->
     <div id="homeView">
       <!-- Hero Carousel -->
@@ -254,7 +259,8 @@
         <div class="rpb-panel bg-white founder-about-banner"
           style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
           <div style="display:flex;align-items:center;gap:16px;flex:1;min-width:260px;">
-            <img src="./images/rainbowpaperbags%20logo.jpg.jpeg" alt="Rainbow Paper Bags Official Seal Est. 2019" class="founder-brand-crest" />
+            <img src="./images/rainbowpaperbags%20logo.jpg.jpeg" alt="Rainbow Paper Bags Official Seal Est. 2019"
+              class="founder-brand-crest" />
             <div>
               <span class="pdp-cat-badge">EST. 2019 &bull; WE MAKE INDIA 0 PLASTIC</span>
               <h3 style="margin:6px 0 4px;color:#111824;font-weight:700;"><span id="aboutCompanyHeading">Rainbow Paper
@@ -334,7 +340,8 @@
       </div>
 
       <div class="catalog-layout">
-        <button id="catalogSidebarToggle" type="button" class="catalog-filter-toggle btn-outline-green" aria-expanded="false" aria-controls="catalogSidebar">
+        <button id="catalogSidebarToggle" type="button" class="catalog-filter-toggle btn-outline-green"
+          aria-expanded="false" aria-controls="catalogSidebar">
           &#9776; Show Filters &amp; Quick Enquiry
         </button>
 
@@ -803,9 +810,11 @@
       <!-- Admin Sign-In Gate -->
       <div id="adminLoginBox" class="rpb-panel bg-white admin-login-card">
         <h3>Owner / Admin Sign In</h3>
-        <p>Authorized personnel only. Enter your administrator passcode to manage orders, quotations, and storefront settings.</p>
+        <p>Authorized personnel only. Enter your administrator passcode to manage orders, quotations, and storefront
+          settings.</p>
         <form id="adminLoginForm" class="admin-login-form">
-          <input id="adminPasscodeInput" type="password" autocomplete="current-password" placeholder="Enter administrator passcode" required />
+          <input id="adminPasscodeInput" type="password" autocomplete="current-password"
+            placeholder="Enter administrator passcode" required />
           <button type="submit" class="btn-primary-green">UNLOCK ADMIN DASHBOARD</button>
         </form>
         <div id="adminLoginError" class="error-text"></div>
@@ -816,7 +825,8 @@
         <aside id="adminSidebar" class="admin-sidebar rpb-panel bg-white">
           <div class="admin-sidebar-head">
             <strong>Dashboard Menu</strong>
-            <button id="adminSidebarToggle" type="button" class="admin-sidebar-toggle" aria-expanded="true" aria-controls="adminTabs">&#9776;</button>
+            <button id="adminSidebarToggle" type="button" class="admin-sidebar-toggle" aria-expanded="true"
+              aria-controls="adminTabs">&#9776;</button>
           </div>
           <div class="rpb-tabs admin-nav-tabs" id="adminTabs">
             <button type="button" class="rpb-tab active" data-admin-tab="overview">Overview &amp; Reports</button>
@@ -872,7 +882,8 @@
       <div class="container-fluid footer-columns">
         <div>
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-            <img src="./images/rainbowpaperbags%20logo.jpg.jpeg" alt="Rainbow Paper Bags Est. 2019" class="footer-brand-crest" />
+            <img src="./images/rainbowpaperbags%20logo.jpg.jpeg" alt="Rainbow Paper Bags Est. 2019"
+              class="footer-brand-crest" />
             <div>
               <h5 style="margin:0;">Rainbow Paper Bags</h5>
               <small style="color:#f3d48c;font-size:11px;">Est. 2019 &bull; Zero Plastic</small>
@@ -949,7 +960,8 @@
   </footer>
 
   <!-- Back to Top Button -->
-  <button id="backToTopBtn" class="back-to-top-btn" type="button" aria-label="Scroll back to top" title="Back to top">&#8593;</button>
+  <button id="backToTopBtn" class="back-to-top-btn" type="button" aria-label="Scroll back to top"
+    title="Back to top">&#8593;</button>
 
   <!-- Floating Smart WhatsApp Button -->
   <a id="floatingWhatsappBtn" class="floating-wa-btn" href="https://wa.me/919820411455" target="_blank"
@@ -961,6 +973,44 @@
     </svg>
     <span>WhatsApp</span>
   </a>
+
+  <!-- Phone-Only Floating Bottom App Dock -->
+  <nav id="mobileBottomDock" class="mobile-bottom-dock" aria-label="Mobile app navigation">
+    <button type="button" class="dock-btn is-active" data-dock="home" aria-label="Home">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        <polyline points="9 22 9 12 15 12 15 22" />
+      </svg>
+    </button>
+    <button type="button" class="dock-btn" data-dock="catalog" aria-label="Catalog">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </svg>
+    </button>
+    <button type="button" class="dock-btn" data-dock="account" aria-label="Saved Wishlist">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+      </svg>
+      <span id="dockWishBadge" class="dock-badge hidden">0</span>
+    </button>
+    <button type="button" class="dock-btn" data-dock="cart" aria-label="Cart">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+        <line x1="3" y1="6" x2="21" y2="6" />
+        <path d="M16 10a4 4 0 0 1-8 0" />
+      </svg>
+      <span id="dockCartBadge" class="dock-badge hidden">0</span>
+    </button>
+    <button type="button" class="dock-btn" data-dock="custom" aria-label="Custom Bags">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      </svg>
+    </button>
+  </nav>
 
   <!-- Global Notification Toast -->
   <div id="rpbToast" class="rpb-toast" role="status" aria-live="polite"></div>
@@ -1079,7 +1129,8 @@
             </div>
             <button id="authContinueBtn" type="button" class="btn-primary-green full-w">SEND ONE-TIME OTP</button>
             <p class="auth-hint">Receive a single-use 6-digit OTP to your email inbox (or SMS when active).</p>
-            <button id="useEmailPasswordBtn" type="button" class="back-link" style="margin-top:8px;">Prefer customer password login?</button>
+            <button id="useEmailPasswordBtn" type="button" class="back-link" style="margin-top:8px;">Prefer customer
+              password login?</button>
           </div>
 
           <!-- Step 2: Password -->
@@ -1088,7 +1139,8 @@
             <div class="auth-field password-wrap">
               <label for="authPasswordInput">Password</label>
               <div class="pwd-row">
-                <input id="authPasswordInput" type="password" autocomplete="current-password" placeholder="Enter password (min 6 chars)" />
+                <input id="authPasswordInput" type="password" autocomplete="current-password"
+                  placeholder="Enter password (min 6 chars)" />
                 <button id="togglePwdVis" type="button" aria-label="Show password">Show</button>
               </div>
               <small id="authPasswordError" class="error-text"></small>

@@ -235,6 +235,7 @@
       btn.classList.toggle('active', btn.dataset.route === route);
     });
     if (window.rpbSyncMobileDrawer) window.rpbSyncMobileDrawer();
+    if (window.rpbSyncMobileDock) window.rpbSyncMobileDock();
   }
 
   // =========================================================
@@ -265,6 +266,11 @@
   function updateWishlistBadges() {
     const el = document.getElementById('wishlistCountBadge');
     if (el) el.textContent = String(wishlist.length);
+    const dockEl = document.getElementById('dockWishBadge');
+    if (dockEl) {
+      dockEl.textContent = String(wishlist.length);
+      dockEl.classList.toggle('hidden', wishlist.length === 0);
+    }
   }
 
   function recordRecentlyViewed(productId) {
