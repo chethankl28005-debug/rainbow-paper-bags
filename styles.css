@@ -2092,6 +2092,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .ship-input-group input {
   flex: 1;
+  min-width: 0;
   padding: 7px 10px;
   border: 1px solid #ccc;
   border-radius: 6px;
@@ -4209,25 +4210,154 @@ h1, h2, h3, h4, h5, h6 {
     max-width: 100%;
     max-height: 92dvh;
     border-radius: 26px 26px 0 0;
-    padding: 14px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+    padding: 12px 14px calc(22px + env(safe-area-inset-bottom, 0px));
     background: #f5f6f4;
+    overflow-x: hidden;
+  }
+  #productModal .modal-close {
+    position: sticky;
+    top: 4px;
+    float: right;
+    margin: 0 0 6px 8px;
+    width: 38px;
+    height: 38px;
+    background: #ffffff;
+    box-shadow: 0 4px 12px rgba(17, 24, 36, 0.14);
+    border: 1px solid #e6e9ec;
+  }
+  #productModal .pdp-grid {
+    gap: 12px;
+    clear: both;
   }
   #productModal .pdp-visual {
     background: #ffffff;
     border-radius: 20px;
-    padding: 14px;
+    padding: 12px;
+  }
+  #productModal .pdp-artwork {
+    aspect-ratio: 4 / 3;
+    max-height: 220px;
+    padding: 10px;
+    margin-bottom: 8px;
+    border-radius: 14px;
+  }
+  #productModal .pdp-gallery-thumbs {
+    flex-wrap: wrap;
+    margin: 8px 0 10px;
+  }
+  #productModal .pdp-spec-tags {
+    justify-content: center;
   }
   #productModal .pdp-details {
     background: #ffffff;
     border-radius: 20px;
-    padding: 16px 14px;
+    padding: 14px;
+    min-width: 0;
+  }
+  #productModal .pdp-top-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  #productModal .pdp-cat-badge {
+    min-width: 0;
+    flex: 1 1 auto;
+    line-height: 1.3;
+  }
+  #productModal .wishlist-toggle-btn {
+    flex-shrink: 0;
+    min-height: 36px;
+  }
+  #productModal .pdp-details h2 {
+    font-size: 18px;
+    line-height: 1.25;
+    margin-top: 6px;
+  }
+  #productModal .pdp-mode-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  #productModal .pdp-mode-pills::-webkit-scrollbar {
+    display: none;
+  }
+  #productModal .pdp-mode-pills .mode-pill {
+    white-space: nowrap;
+    flex-shrink: 0;
+    min-height: 40px;
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+  #productModal .pdp-calc-box {
+    padding: 12px;
+    border-radius: 14px;
+  }
+  #productModal .pdp-qty-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  #productModal .qty-stepper {
+    border-radius: 999px;
+  }
+  #productModal .qty-stepper button {
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
+  }
+  #productModal .qty-stepper input {
+    width: 68px;
+    height: 38px;
+    font-size: 12.5px;
+  }
+  #productModal .tier-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  #productModal .tier-strip::-webkit-scrollbar {
+    display: none;
+  }
+  #productModal .tier-pill {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    border-radius: 999px;
+    padding: 6px 12px;
+    min-height: 36px;
+  }
+  #productModal .ship-input-group {
+    flex-direction: column;
+    gap: 8px;
+  }
+  #productModal .ship-input-group input,
+  #productModal .ship-input-group button {
+    width: 100%;
+    min-height: 42px;
+  }
+  #productModal .pdp-totals > div {
+    gap: 8px;
+    align-items: baseline;
   }
   #productModal #addToCartBtn {
     border-radius: 999px;
     background: #1e293b;
     color: #ffffff;
-    min-height: 50px;
+    min-height: 48px;
     font-weight: 700;
+  }
+  #productModal .pdp-secondary-actions {
+    grid-template-columns: 1fr;
+  }
+  .auth-left-panel {
+    padding: 16px;
+  }
+  .auth-right-panel {
+    padding: 16px;
   }
 
   /* Floating Bottom App Dock */
