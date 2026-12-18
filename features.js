@@ -234,6 +234,7 @@
     document.querySelectorAll('.nav-pill-btn[data-route]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.route === route);
     });
+    if (window.rpbSyncMobileDrawer) window.rpbSyncMobileDrawer();
   }
 
   // =========================================================

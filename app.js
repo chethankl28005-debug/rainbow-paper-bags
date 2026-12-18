@@ -339,10 +339,52 @@ function scheduleCloseMegaMenu(delayMs = 260) {
 }
 
 function renderMobileDrawer() {
-  document.getElementById('mobileDrawerCategories').innerHTML = CATEGORIES.map((c) => `
-    <button type="button" class="mobile-cat-btn" data-mobile-cat="${c.id}">${c.name}</button>
-  `).join('');
+  const activeCatId = state.view === 'catalog' ? state.catalog.category : null;
+  const activeSubId = state.view === 'catalog' ? state.catalog.subcategory : null;
+  const container = document.getElementById('mobileDrawerCategories');
+  if (!container) return;
+
+  container.innerHTML = `
+    <div class="mobile-drawer-section-label">Browse Catalog</div>
+    <button type="button" class="mobile-cat-btn ${state.view === 'catalog' && activeCatId === 'all' ? 'is-active' : ''}" data-mobile-cat="all">
+      <span>All Packaging Products</span>
+      <span class="mobile-cat-count">${PRODUCTS.filter((p) => p.active !== false).length}</span>
+    </button>
+    ${CATEGORIES.map((c) => {
+      const isActiveCat = activeCatId === c.id;
+      return `
+        <div class="mobile-cat-group ${isActiveCat ? 'is-expanded' : ''}">
+          <button type="button" class="mobile-cat-btn ${isActiveCat ? 'is-active' : ''}" data-mobile-cat="${c.id}">
+            <span>${c.name}</span>
+            <span class="mobile-cat-chevron">${isActiveCat ? '&#9662;' : '&#8250;'}</span>
+          </button>
+          ${isActiveCat ? `
+            <div class="mobile-sub-list">
+              ${c.subcategories.map((s) => `
+                <button type="button" class="mobile-sub-btn ${activeSubId === s.id ? 'is-active' : ''}" data-mobile-cat="${c.id}" data-mobile-sub="${s.id}">
+                  ${s.name}
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('')}
+  `;
+
+  document.querySelectorAll('#mobileDrawer .drawer-shortcut-btn[data-route]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.route === state.view);
+  });
 }
+
+function syncMobileDrawerState() {
+  renderMobileDrawer();
+  const activeEl = document.querySelector('#mobileDrawer .is-active');
+  if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+    activeEl.scrollIntoView({ block: 'nearest' });
+  }
+}
+window.rpbSyncMobileDrawer = syncMobileDrawerState;
 
 // =========================================================
 // LIVE SEARCH AUTOCOMPLETE
@@ -598,6 +640,7 @@ function openCatalog({ category = 'all', subcategory = null, mode = 'all', searc
   document.getElementById('homeView').classList.add('hidden');
   document.getElementById('catalogView').classList.remove('hidden');
   renderCatalogView();
+  syncMobileDrawerState();
   if (scroll) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -608,6 +651,7 @@ function openHome() {
   if (window.rpbHideAllFeatureViews) window.rpbHideAllFeatureViews();
   document.getElementById('catalogView').classList.add('hidden');
   document.getElementById('homeView').classList.remove('hidden');
+  syncMobileDrawerState();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -918,6 +962,7 @@ function bindEvents() {
     document.getElementById('mobileMenuBtn').setAttribute('aria-expanded', 'false');
   };
   document.getElementById('mobileMenuBtn').addEventListener('click', () => {
+    syncMobileDrawerState();
     drawer.classList.add('open');
     overlay.classList.add('active');
     document.getElementById('mobileMenuBtn').setAttribute('aria-expanded', 'true');
@@ -928,7 +973,11 @@ function bindEvents() {
     const btn = e.target.closest('[data-mobile-cat]');
     if (!btn) return;
     closeDrawer();
-    openCatalog({ category: btn.dataset.mobileCat });
+    openCatalog({
+      category: btn.dataset.mobileCat,
+      subcategory: btn.dataset.mobileSub || null,
+      scroll: true
+    });
   });
 
   // Live Search
