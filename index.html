@@ -1126,7 +1126,7 @@
               <small id="authMobileError" class="error-text"></small>
             </div>
             <button id="authContinueBtn" type="button" class="btn-primary-green full-w">SEND ONE-TIME OTP</button>
-            <p class="auth-hint">Receive a single-use 6-digit OTP to your email inbox (or SMS when active).</p>
+            <p class="auth-hint">We'll email you a single-use 6-digit code. It's valid for 10 minutes.</p>
             <button id="useEmailPasswordBtn" type="button" class="back-link" style="margin-top:8px;">Prefer customer
               password login?</button>
           </div>
@@ -1152,11 +1152,11 @@
             <p id="otpSentBanner" class="otp-banner"></p>
             <div class="auth-field">
               <label for="authOtpInput">Enter Verification Code (OTP)</label>
-              <input id="authOtpInput" type="text" maxlength="8" placeholder="6-to-8 digit code" />
+              <input id="authOtpInput" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="8" placeholder="6-digit code" />
               <small id="authOtpError" class="error-text"></small>
             </div>
             <div class="otp-timer-row">
-              <span>Expires in: <strong id="otpTimerDisplay">2:00</strong></span>
+              <span>Expires in: <strong id="otpTimerDisplay">10:00</strong></span>
               <button id="resendOtpBtn" type="button" class="back-link hidden">Resend OTP</button>
             </div>
             <button id="verifyOtpBtn" type="button" class="btn-primary-green full-w">VERIFY &amp; LOGIN</button>

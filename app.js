@@ -811,9 +811,9 @@ function showAuthStep(stepId) {
   });
 }
 
-function startOtpCountdown() {
+function startOtpCountdown(expiresIn = 120, resendIn = 30) {
   clearInterval(state.otpTimerId);
-  state.otpRemaining = 120;
+  state.otpRemaining = expiresIn;
   const timerEl = document.getElementById('otpTimerDisplay');
   const resendBtn = document.getElementById('resendOtpBtn');
   resendBtn.classList.add('hidden');
@@ -822,10 +822,11 @@ function startOtpCountdown() {
     const mins = Math.floor(state.otpRemaining / 60);
     const secs = String(state.otpRemaining % 60).padStart(2, '0');
     timerEl.textContent = `${mins}:${secs}`;
+    // resend opens after a short gap, not only after the code expires
+    if (expiresIn - state.otpRemaining >= resendIn) resendBtn.classList.remove('hidden');
     if (state.otpRemaining <= 0) {
       clearInterval(state.otpTimerId);
       timerEl.textContent = 'Expired';
-      resendBtn.classList.remove('hidden');
     }
     state.otpRemaining -= 1;
   };
@@ -1360,6 +1361,15 @@ function bindEvents() {
     }
     showAuthStep('authStepIdentifier');
     document.getElementById('loginModal').classList.add('open');
+    // hide Mobile OTP when no SMS service is connected, so customers never hit a dead end
+    fetch('/api/auth/providers')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((p) => {
+        if (!p || p.smsOtpConfigured) return;
+        document.getElementById('tabMobileBtn').classList.add('hidden');
+        document.getElementById('tabEmailBtn').click();
+      })
+      .catch(() => {});
   });
   ['customerLogoutBtn', 'accountLogoutBtn', 'mobileLogoutBtn'].forEach((id) => {
     document.getElementById(id)?.addEventListener('click', logoutCustomer);
@@ -1396,6 +1406,22 @@ function bindEvents() {
     showAuthStep('authStepPassword');
   });
   document.getElementById('authContinueBtn').addEventListener('click', async () => {
+    const sendBtn = document.getElementById('authContinueBtn');
+    const resendBtn = document.getElementById('resendOtpBtn');
+    if (sendBtn.disabled) return; // one send at a time; Gmail can take a few seconds
+    const sendLabel = sendBtn.textContent;
+    sendBtn.disabled = true;
+    resendBtn.disabled = true;
+    sendBtn.textContent = 'SENDING CODE…';
+    try {
+      await sendOtpRequest();
+    } finally {
+      sendBtn.disabled = false;
+      resendBtn.disabled = false;
+      sendBtn.textContent = sendLabel;
+    }
+  });
+  async function sendOtpRequest() {
     const isEmail = document.getElementById('tabEmailBtn').classList.contains('active');
     const backFromOtp = document.getElementById('authBackFromOtp');
     if (isEmail) {
@@ -1422,9 +1448,10 @@ function bindEvents() {
         const shownCode = data.previewCode;
         document.getElementById('otpSentBanner').textContent = shownCode
           ? `Local OTP preview for ${data.maskedEmail}: ${shownCode} (connect Supabase/Gmail/Brevo in .env for real inbox delivery)`
-          : `6-digit One-Time Password sent to ${data.maskedEmail} via ${data.provider || 'Email'}. Check your inbox.`;
+          : `We sent a 6-digit code to ${data.maskedEmail}. It can take up to a minute; check Spam or Promotions if you don't see it.`;
         showAuthStep('authStepOtp');
-        startOtpCountdown();
+        startOtpCountdown(data.expiresIn || 600, data.resendIn || 30);
+        document.getElementById('authOtpInput').focus();
       } catch (err) {
         document.getElementById('authEmailError').textContent = err.message || 'Unable to send email OTP.';
       }
@@ -1451,15 +1478,16 @@ function bindEvents() {
         document.getElementById('authOtpInput').value = '';
         const shownCode = data.previewCode || data.devCode;
         document.getElementById('otpSentBanner').textContent = shownCode
-          ? `Local OTP preview for ${data.maskedPhone}: ${shownCode} (valid 2 mins, single use)`
+          ? `Local OTP preview for ${data.maskedPhone}: ${shownCode} (single use)`
           : `One-time verification code sent via SMS to ${data.maskedPhone}.`;
         showAuthStep('authStepOtp');
-        startOtpCountdown();
+        startOtpCountdown(data.expiresIn || 300, data.resendIn || 30);
+        document.getElementById('authOtpInput').focus();
       } catch (err) {
         document.getElementById('authMobileError').textContent = err.message || 'Unable to request verification code.';
       }
     }
-  });
+  }
   document.getElementById('authBackFromPass').addEventListener('click', () => showAuthStep('authStepIdentifier'));
   document.getElementById('authBackFromOtp').addEventListener('click', () => {
     clearInterval(state.otpTimerId);
@@ -1500,6 +1528,13 @@ function bindEvents() {
   });
   document.getElementById('resendOtpBtn').addEventListener('click', () => {
     document.getElementById('authContinueBtn').click();
+  });
+  // Enter sends the code from step 1 and verifies it from step 3
+  ['authEmailInput', 'authMobileInput'].forEach((id) => document.getElementById(id).addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); document.getElementById('authContinueBtn').click(); }
+  }));
+  document.getElementById('authOtpInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); document.getElementById('verifyOtpBtn').click(); }
   });
   document.getElementById('verifyOtpBtn').addEventListener('click', async () => {
     const otp = document.getElementById('authOtpInput').value.trim();

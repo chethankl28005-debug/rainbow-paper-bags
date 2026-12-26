@@ -215,6 +215,15 @@ const adminSessions = new Map();
 const adminLoginAttempts = new Map();
 const customerOtps = new Map();
 const usedOtpNonces = new Map();
+// shortcut: in-memory, so limits are per serverless instance; move to a shared store if abuse appears
+const otpSendLog = new Map();
+const otpFailedTries = new Map();
+const OTP_DEV_KEY = crypto.randomBytes(32).toString('hex');
+const EMAIL_OTP_TTL_MS = 10 * 60 * 1000;
+const SMS_OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_RESEND_GAP_MS = 30 * 1000;
+const OTP_MAX_SENDS = 5; // per identifier and per IP, per 15 minutes
+const OTP_MAX_TRIES = 5; // wrong codes allowed per issued OTP
 
 function verifyPasscode(passcode, authObj) {
   if (!authObj || !authObj.passcodeHash) return false;
@@ -953,7 +962,29 @@ async function handleApi(req, res, pathname, urlObj) {
 
   // 8b. Customer Auth & Single-Use Mobile OTP Endpoints
   function otpSigningKey() {
-    return String((store && store.adminAuth && store.adminAuth.passcodeHash) || process.env.ADMIN_PASSCODE || 'rpb-otp-v1');
+    // a key must be secret and shared by every serverless instance; the random dev key is neither, so it is local-only
+    const secret = process.env.OTP_SECRET || process.env.GMAIL_APP_PASSWORD || process.env.ADMIN_PASSCODE;
+    return secret ? `rpb-otp:${secret}` : OTP_DEV_KEY;
+  }
+
+  // Returns an error message when this identifier or IP is sending too often, else records the send.
+  function otpThrottle(identifier, ip) {
+    const now = Date.now();
+    const windowMs = 15 * 60 * 1000;
+    if (otpSendLog.size > 5000) {
+      for (const [k, list] of otpSendLog.entries()) if (!list.some((t) => t > now - windowMs)) otpSendLog.delete(k);
+    }
+    const keys = [`id:${identifier}`, `ip:${ip}`];
+    for (const key of keys) {
+      const recent = (otpSendLog.get(key) || []).filter((t) => t > now - windowMs);
+      if (key.startsWith('id:') && recent.length && now - recent[recent.length - 1] < OTP_RESEND_GAP_MS) {
+        const wait = Math.ceil((OTP_RESEND_GAP_MS - (now - recent[recent.length - 1])) / 1000);
+        return `Please wait ${wait} seconds before requesting another code.`;
+      }
+      if (recent.length >= OTP_MAX_SENDS) return 'Too many codes requested. Please try again in 15 minutes.';
+    }
+    for (const key of keys) otpSendLog.set(key, [...(otpSendLog.get(key) || []).filter((t) => t > now - windowMs), now]);
+    return null;
   }
 
   function createOtpChallengeToken(mobile, code, expiresAt, nonce) {
@@ -971,16 +1002,32 @@ async function handleApi(req, res, pathname, urlObj) {
       const exp = Number(data.e || 0);
       if (!exp || exp < Date.now()) return { valid: false, reason: 'expired' };
       if (usedOtpNonces.has(data.n)) return { valid: false, reason: 'used' };
+      const tries = otpFailedTries.get(data.n) || 0;
+      if (tries >= OTP_MAX_TRIES) return { valid: false, reason: 'locked' };
       const expectedSig = crypto.createHmac('sha256', otpSigningKey()).update(`${payload}:${code}`).digest('hex');
       const a = Buffer.from(String(sig), 'hex');
       const b = Buffer.from(expectedSig, 'hex');
       if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-        return { valid: false, reason: 'wrong' };
+        if (otpFailedTries.size > 5000) otpFailedTries.clear();
+        otpFailedTries.set(data.n, tries + 1);
+        return { valid: false, reason: 'wrong', triesLeft: OTP_MAX_TRIES - tries - 1 };
       }
       return { valid: true, nonce: data.n, expiresAt: exp };
     } catch {
       return { valid: false, reason: 'invalid' };
     }
+  }
+
+  function otpFailureMessage(check) {
+    if (check.reason === 'used') return 'This code was already used. Please request a new one.';
+    if (check.reason === 'expired') return 'This code has expired. Please request a new one.';
+    if (check.reason === 'locked') return 'Too many wrong attempts. Please request a new code.';
+    if (check.reason === 'wrong') {
+      return check.triesLeft > 0
+        ? `Incorrect code. ${check.triesLeft} attempt${check.triesLeft === 1 ? '' : 's'} left.`
+        : 'Too many wrong attempts. Please request a new code.';
+    }
+    return 'Please request a code first.';
   }
 
   function markOtpNonceUsed(nonce, expiresAt) {
@@ -1023,7 +1070,7 @@ async function handleApi(req, res, pathname, urlObj) {
         if (err) reject(err);
         else resolve();
       };
-      sock.setTimeout(10000, () => done(new Error('Gmail SMTP connection timed out')));
+      sock.setTimeout(15000, () => done(new Error('Gmail SMTP connection timed out')));
       sock.on('error', done);
 
       const b64 = (s) => Buffer.from(String(s), 'utf8').toString('base64');
@@ -1032,6 +1079,9 @@ async function handleApi(req, res, pathname, urlObj) {
         `From: "Rainbow Paper Bags" <${safeUser}>`,
         `To: <${safeTo}>`,
         `Subject: ${subject}`,
+        // Date and Message-ID are what mail filters check first; without them OTPs land in spam
+        `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
+        `Message-ID: <${crypto.randomBytes(12).toString('hex')}@${safeUser.split('@')[1] || 'gmail.com'}>`,
         'MIME-Version: 1.0',
         `Content-Type: multipart/alternative; boundary="${boundary}"`,
         '',
@@ -1097,8 +1147,8 @@ async function handleApi(req, res, pathname, urlObj) {
   async function dispatchEmailOtp(email, code) {
     const provider = getConfiguredEmailOtpProvider();
     const subject = `${code} is your Rainbow Paper Bags login OTP`;
-    const text = `Your Rainbow Paper Bags one-time verification code is ${code}. It expires in 2 minutes. Do not share this code with anyone.`;
-    const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:20px;border:1px solid #e5e7eb;border-radius:10px;"><h2 style="color:#0b241d;margin:0 0 8px;">Rainbow Paper Bags</h2><p style="color:#374151;margin:0 0 14px;">Use this one-time verification code to sign in to your customer account:</p><div style="font-size:28px;font-weight:700;letter-spacing:6px;color:#0f5132;background:#f0fdf4;padding:14px 18px;border-radius:8px;text-align:center;">${code}</div><p style="color:#6b7280;font-size:12px;margin:14px 0 0;">Expires in 2 minutes &bull; Single-use customer OTP.</p></div>`;
+    const text = `Your Rainbow Paper Bags one-time verification code is ${code}. It expires in 10 minutes. Do not share this code with anyone.`;
+    const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:20px;border:1px solid #e5e7eb;border-radius:10px;"><h2 style="color:#0b241d;margin:0 0 8px;">Rainbow Paper Bags</h2><p style="color:#374151;margin:0 0 14px;">Use this one-time verification code to sign in to your customer account:</p><div style="font-size:28px;font-weight:700;letter-spacing:6px;color:#0f5132;background:#f0fdf4;padding:14px 18px;border-radius:8px;text-align:center;">${code}</div><p style="color:#6b7280;font-size:12px;margin:14px 0 0;">Expires in 10 minutes &bull; Single-use code. If you did not request it, ignore this email.</p></div>`;
 
     if (provider === 'supabase') {
       const supaUrl = String(process.env.SUPABASE_URL).replace(/\/+$/, '');
@@ -1206,8 +1256,10 @@ async function handleApi(req, res, pathname, urlObj) {
         error: 'Email OTP delivery provider is not configured yet (connect Supabase Auth, Gmail SMTP, Brevo, or Resend in env).'
       });
     }
-    const code = String(crypto.randomInt(100000, 999999));
-    const expiresAt = Date.now() + 120 * 1000;
+    const throttled = otpThrottle(email, getClientIp(req));
+    if (throttled) return sendJson(res, 429, { error: throttled });
+    const code = String(crypto.randomInt(100000, 1000000));
+    const expiresAt = Date.now() + EMAIL_OTP_TTL_MS;
     const nonce = crypto.randomBytes(8).toString('hex');
     try {
       const sent = await dispatchEmailOtp(email, code);
@@ -1228,6 +1280,8 @@ async function handleApi(req, res, pathname, urlObj) {
         provider: sent.provider || 'local-dev',
         maskedEmail,
         otpToken,
+        expiresIn: EMAIL_OTP_TTL_MS / 1000,
+        resendIn: OTP_RESEND_GAP_MS / 1000,
         previewCode: sent.delivered ? undefined : code
       });
     } catch (err) {
@@ -1264,15 +1318,7 @@ async function handleApi(req, res, pathname, urlObj) {
       return sendJson(res, 200, { ok: true, email, label: email.split('@')[0].slice(0, 12) });
     }
     const check = verifyOtpChallengeToken(otpToken, email, code);
-    if (!check.valid) {
-      if (check.reason === 'used') {
-        return sendJson(res, 400, { error: 'This one-time code was already used. Please request a new OTP.' });
-      }
-      if (check.reason === 'expired') {
-        return sendJson(res, 400, { error: 'Verification code expired or not requested. Please resend.' });
-      }
-      return sendJson(res, 401, { error: 'Incorrect verification code. Please check and retry.' });
-    }
+    if (!check.valid) return sendJson(res, check.reason === 'wrong' ? 401 : 400, { error: otpFailureMessage(check) });
     markOtpNonceUsed(check.nonce, check.expiresAt);
     return sendJson(res, 200, { ok: true, email, label: email.split('@')[0].slice(0, 12) });
   }
@@ -1310,8 +1356,10 @@ async function handleApi(req, res, pathname, urlObj) {
         error: 'SMS gateway is not configured (mobile SMS requires Fast2SMS/Twilio). Please use Email OTP for free instant verification.'
       });
     }
-    const code = String(crypto.randomInt(100000, 999999));
-    const expiresAt = Date.now() + 120 * 1000;
+    const throttled = otpThrottle(mobile, getClientIp(req));
+    if (throttled) return sendJson(res, 429, { error: throttled });
+    const code = String(crypto.randomInt(100000, 1000000));
+    const expiresAt = Date.now() + SMS_OTP_TTL_MS;
     const nonce = crypto.randomBytes(8).toString('hex');
     if (smsProvider === 'fast2sms') {
       try {
@@ -1336,7 +1384,7 @@ async function handleApi(req, res, pathname, urlObj) {
         const form = new URLSearchParams({
           To: `+91${mobile}`,
           From: String(process.env.TWILIO_FROM).trim(),
-          Body: `Your Rainbow Paper Bags OTP is ${code}. Valid for 2 minutes.`
+          Body: `Your Rainbow Paper Bags OTP is ${code}. Valid for 5 minutes.`
         });
         const tResp = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
           method: 'POST',
@@ -1357,7 +1405,7 @@ async function handleApi(req, res, pathname, urlObj) {
           body: JSON.stringify({
             mobile: `+91${mobile}`,
             code,
-            message: `Your Rainbow Paper Bags one-time verification code is ${code}. Valid for 2 minutes.`
+            message: `Your Rainbow Paper Bags one-time verification code is ${code}. Valid for 5 minutes.`
           })
         });
         if (!smsRes.ok) {
@@ -1376,6 +1424,8 @@ async function handleApi(req, res, pathname, urlObj) {
       smsActive: Boolean(smsProvider),
       maskedPhone,
       otpToken,
+      expiresIn: SMS_OTP_TTL_MS / 1000,
+      resendIn: OTP_RESEND_GAP_MS / 1000,
       previewCode: smsProvider ? undefined : code
     });
   }
@@ -1393,15 +1443,7 @@ async function handleApi(req, res, pathname, urlObj) {
     }
     if (otpToken) {
       const check = verifyOtpChallengeToken(otpToken, mobile, code);
-      if (!check.valid) {
-        if (check.reason === 'used') {
-          return sendJson(res, 400, { error: 'This one-time code was already used. Please request a new OTP.' });
-        }
-        if (check.reason === 'expired') {
-          return sendJson(res, 400, { error: 'Verification code expired or not requested. Please resend.' });
-        }
-        return sendJson(res, 401, { error: 'Incorrect verification code. Please check and retry.' });
-      }
+      if (!check.valid) return sendJson(res, check.reason === 'wrong' ? 401 : 400, { error: otpFailureMessage(check) });
       markOtpNonceUsed(check.nonce, check.expiresAt);
       customerOtps.delete(mobile);
       return sendJson(res, 200, { ok: true, mobile, label: `+91..${mobile.slice(-4)}` });
@@ -1412,7 +1454,10 @@ async function handleApi(req, res, pathname, urlObj) {
       return sendJson(res, 400, { error: 'Verification code expired or not requested. Please resend.' });
     }
     if (record.code !== code) {
-      return sendJson(res, 401, { error: 'Incorrect verification code. Please check and retry.' });
+      // the token-less path gets the same wrong-guess limit as the token path
+      record.tries = (record.tries || 0) + 1;
+      if (record.tries >= OTP_MAX_TRIES) customerOtps.delete(mobile);
+      return sendJson(res, 401, { error: otpFailureMessage({ reason: 'wrong', triesLeft: OTP_MAX_TRIES - record.tries }) });
     }
     if (record.nonce) markOtpNonceUsed(record.nonce, record.expiresAt);
     customerOtps.delete(mobile);
