@@ -1741,7 +1741,13 @@ function serveStatic(req, res, pathname) {
   }
 
   const ext = path.extname(resolved).toLowerCase();
-  res.writeHead(200, securityHeaders({ 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' }));
+  // Let Vercel's CDN serve repeat visitors instead of running this function for every file.
+  // Each deploy clears the CDN, so page/CSS/JS changes still show immediately after a deploy.
+  const isImage = ['.png', '.jpg', '.jpeg', '.webp', '.avif', '.svg'].includes(ext);
+  const cacheControl = isImage
+    ? 'public, max-age=86400, s-maxage=31536000, stale-while-revalidate=86400'
+    : 'public, max-age=0, s-maxage=31536000, must-revalidate';
+  res.writeHead(200, securityHeaders({ 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream', 'Cache-Control': cacheControl }));
   fs.createReadStream(resolved).pipe(res);
 }
 
