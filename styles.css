@@ -5379,11 +5379,24 @@ body {
     font-size: 12.5px;
     white-space: nowrap;
   }
+  /* wraps to two lines instead of spilling out when the phone's font size is large */
+  .product-card-wa,
   .six-up-grid .product-card-wa {
     padding-inline: 6px;
     font-size: 12px;
-    white-space: nowrap;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    max-width: 100%;
   }
+
+  /* filter pills scroll inside their own row instead of widening the page */
+  .catalog-controls-right,
+  .mode-pills { min-width: 0; max-width: 100%; }
+
+  /* the page never pans sideways; clip keeps the sticky header working */
+  html, body { overflow-x: clip; }
 }
 
 @media (max-width: 374px) {
