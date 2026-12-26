@@ -170,12 +170,12 @@ function buildSeedStore() {
     subtotal: sampleSubtotal,
     shippingEstimate: 0,
     totalAmount: sampleSubtotal,
-    paymentMethod: 'Proforma Invoice / UPI on Dispatch',
+    paymentMethod: 'WhatsApp Enquiry',
     notes: 'Please include kraft bundle labels.',
     status: 'Production Started',
     timeline: [
       { status: 'Order Received', note: 'Order placed via storefront.', timestamp: now },
-      { status: 'Order Confirmed', note: 'Payment & GST invoice verified.', timestamp: now },
+      { status: 'Order Confirmed', note: 'Order details & GST invoice confirmed on WhatsApp.', timestamp: now },
       { status: 'Processing', note: 'Allocated to Mumbai Kraft Line 2.', timestamp: now },
       { status: 'Production Started', note: 'Paper cutting & handle twisting underway.', timestamp: now }
     ],
@@ -596,6 +596,24 @@ async function handleApi(req, res, pathname, urlObj) {
     if (!product) return sendJson(res, 404, { error: 'Product not found.' });
     const body = await parseJsonBody(req);
     const titleUpdate = body.title !== undefined ? body.title : body.name;
+    // validate before mutating so a bad request never leaves a half-updated product
+    if (titleUpdate !== undefined && !String(titleUpdate).trim()) {
+      return sendJson(res, 400, { error: 'Product title cannot be empty.' });
+    }
+    if (body.moq !== undefined) {
+      const moqNum = Number(body.moq);
+      if (!Number.isInteger(moqNum) || moqNum < 1) {
+        return sendJson(res, 400, { error: 'Min order qty must be a whole number of at least 1.' });
+      }
+      body.moq = moqNum;
+    }
+    if (body.tiers !== undefined) {
+      const badTier = !Array.isArray(body.tiers) || !body.tiers.length || body.tiers.some((t, i, arr) =>
+        !t || !(Number(t.qty) >= 1) || !(Number(t.unitPrice) > 0) || (i > 0 && Number(t.qty) <= Number(arr[i - 1].qty)));
+      if (badTier) {
+        return sendJson(res, 400, { error: 'Each price tier needs a quantity (rising tier by tier) and a unit price above 0.' });
+      }
+    }
     if (titleUpdate !== undefined) product.title = String(titleUpdate).trim();
     const editableFields = ['material', 'handle', 'gsm', 'shape', 'size', 'color', 'moq', 'modes', 'image', 'gallery', 'badge', 'active'];
     editableFields.forEach((field) => {
@@ -782,7 +800,7 @@ async function handleApi(req, res, pathname, urlObj) {
       subtotal,
       shippingEstimate,
       totalAmount,
-      paymentMethod: String(body.paymentMethod || 'Proforma Invoice / Bank Transfer / UPI'),
+      paymentMethod: String(body.paymentMethod || 'WhatsApp Enquiry'),
       notes: String(body.notes || '').trim(),
       status: 'Order Received',
       timeline: [{ status: 'Order Received', note: 'Order submitted via storefront checkout.', timestamp: now }],

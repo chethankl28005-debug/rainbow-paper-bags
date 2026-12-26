@@ -46,6 +46,8 @@
   let adminOverviewCache = null;
   let activeAccountTab = 'wishlist';
   let activeAdminTab = 'overview';
+  // kept outside the render so search/filter survive the re-render after each save
+  const adminProdFilter = { q: '', cat: '', status: '' };
   let customUploads = [];
   let quoteUploads = [];
   let pdpGalleryView = 'photo';
@@ -656,7 +658,7 @@
         </div>
 
         ${isCancelled
-          ? `<div class="form-feedback-banner is-error"><strong>This order has been cancelled.</strong> Please contact support on WhatsApp for refund or re-order assistance.</div>`
+          ? `<div class="form-feedback-banner is-error"><strong>This order has been cancelled.</strong> Please contact us on WhatsApp to re-order.</div>`
           : `<div class="track-stepper">
               ${activeStages.map((stage, idx) => {
                 const stateClass = idx < currentIdx ? 'done' : idx === currentIdx ? 'current' : '';
@@ -848,6 +850,52 @@
     }
   }
 
+  function applyAdminProductFilter() {
+    const q = adminProdFilter.q.trim().toLowerCase();
+    const rows = document.querySelectorAll('[data-prod-row]');
+    let shown = 0;
+    rows.forEach((row) => {
+      const match = (!q || row.dataset.search.includes(q))
+        && (!adminProdFilter.cat || row.dataset.cat === adminProdFilter.cat)
+        && (!adminProdFilter.status || row.dataset.status === adminProdFilter.status);
+      row.classList.toggle('hidden', !match);
+      const editor = row.nextElementSibling;
+      if (!match && editor?.dataset.prodEditor) editor.classList.add('hidden');
+      if (match) shown += 1;
+    });
+    const countEl = document.getElementById('adminProdCount');
+    if (countEl) countEl.textContent = `Showing ${shown} of ${rows.length}`;
+  }
+
+  // Reads the editor's tier inputs, keeping every other field already on each stored tier.
+  // Returns { tiers } or { error }.
+  function readEditedTiers(form, original) {
+    const tiers = [];
+    for (let i = 0; i < original.length; i += 1) {
+      const qty = Number(form[`tierQty${i}`].value);
+      const unitPrice = Number(form[`tierPrice${i}`].value);
+      const mrpRaw = form[`tierMrp${i}`].value.trim();
+      const mrp = mrpRaw === '' ? undefined : Number(mrpRaw);
+      if (!Number.isInteger(qty) || qty < 1) return { error: `Tier ${i + 1}: quantity must be a whole number of at least 1.` };
+      if (!(unitPrice > 0)) return { error: `Tier ${i + 1}: unit price must be more than ₹0.` };
+      if (mrp !== undefined && !(mrp >= unitPrice)) return { error: `Tier ${i + 1}: MRP must be at least the unit price.` };
+      if (i > 0 && qty <= tiers[i - 1].qty) return { error: `Tier ${i + 1}: quantity must be higher than tier ${i}.` };
+      const o = original[i];
+      const sameMrp = mrp === undefined ? o.mrp == null : Number(o.mrp) === mrp;
+      if (Number(o.qty) === qty && Number(o.unitPrice ?? o.price) === unitPrice && sameMrp) {
+        tiers.push(o); // untouched tier: keep exactly as stored
+        continue;
+      }
+      const tier = { ...o, qty, unitPrice: Number(unitPrice.toFixed(2)) };
+      if (mrp !== undefined) {
+        tier.mrp = Number(mrp.toFixed(2));
+        tier.discountPct = Number((((tier.mrp - tier.unitPrice) / tier.mrp) * 100).toFixed(2));
+      }
+      tiers.push(tier);
+    }
+    return { tiers };
+  }
+
   function renderAdminTab() {
     const contentEl = document.getElementById('adminTabContent');
     if (!contentEl || !adminOverviewCache) return;
@@ -1031,7 +1079,27 @@
     }
 
     if (activeAdminTab === 'products') {
+      const products = data.products || [];
+      const catName = (id) => (CATEGORIES.find((c) => c.id === id) || {}).name || id;
+      const specField = (p, name, label) =>
+        `<label class="rpb-field"><span>${label}</span><input name="${name}" value="${esc(p[name])}" /></label>`;
       contentEl.innerHTML = `
+        <div class="admin-prod-toolbar">
+          <input type="search" id="adminProdSearch" placeholder="Search title, ID or material…" value="${esc(adminProdFilter.q)}" aria-label="Search products" />
+          <select id="adminProdCat" aria-label="Filter by category">
+            <option value="">All categories</option>
+            ${CATEGORIES.map((c) => `<option value="${esc(c.id)}" ${adminProdFilter.cat === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+          </select>
+          <select id="adminProdStatus" aria-label="Filter by status">
+            <option value="">Any status</option>
+            <option value="active" ${adminProdFilter.status === 'active' ? 'selected' : ''}>Active</option>
+            <option value="hidden" ${adminProdFilter.status === 'hidden' ? 'selected' : ''}>Hidden</option>
+          </select>
+          <span id="adminProdCount" class="admin-prod-count" aria-live="polite"></span>
+        </div>
+
+        <details class="admin-add-product">
+          <summary>+ Add new product</summary>
         <form id="adminAddProductForm" class="rpb-panel" style="margin-bottom:18px;background:#f9fbfa;">
           <h4 style="margin-bottom:10px;">Add New Product to Existing Catalog</h4>
           <div class="form-grid-4">
@@ -1050,25 +1118,78 @@
           </div>
           <button type="submit" class="btn-primary-green">ADD PRODUCT TO CATALOG</button>
         </form>
+        </details>
 
         <div class="rpb-table-wrap">
-          <table class="rpb-table">
+          <table class="rpb-table admin-prod-table">
             <thead><tr><th>Product (Preserved ID)</th><th>Specs</th><th>Tier 1 Price (₹)</th><th>Status</th><th>Update</th></tr></thead>
             <tbody>
-              ${(data.products || []).map((p) => {
+              ${products.map((p) => {
                 const base = p.tiers && p.tiers[0] ? p.tiers[0].unitPrice : p.maxPrice;
+                const haystack = [p.title, p.id, p.material, p.gsm, p.size, p.color, catName(p.category)].join(' ').toLowerCase();
+                const tiers = Array.isArray(p.tiers) ? p.tiers : [];
                 return `
-                  <tr>
-                    <td data-label="Product"><strong>${esc(p.title)}</strong><br/><small>ID: <code>${esc(p.id)}</code> &bull; ${esc(p.category)}</small></td>
-                    <td data-label="Specs"><small>${esc(p.material)} • ${esc(p.gsm)} • ${esc(p.size)}</small></td>
-                    <td data-label="Tier 1 Price (₹)"><input type="number" step="0.25" min="1" value="${base}" data-prod-price="${esc(p.id)}" style="width:90px;padding:5px;" /></td>
+                  <tr data-prod-row="${esc(p.id)}" data-search="${esc(haystack)}" data-cat="${esc(p.category)}" data-status="${p.active === false ? 'hidden' : 'active'}">
+                    <td data-label="Product">
+                      <div class="admin-prod-cell">
+                        <img src="${esc(p.image)}" alt="" loading="lazy" class="admin-prod-thumb" />
+                        <div><strong>${esc(p.title)}</strong><br/><small>ID: <code>${esc(p.id)}</code> &bull; ${esc(catName(p.category))}</small></div>
+                      </div>
+                    </td>
+                    <td data-label="Specs"><small>${esc(p.material)} • ${esc(p.gsm)} • ${esc(p.size)} • MOQ ${esc(p.moq)}</small></td>
+                    <td data-label="Tier 1 Price (₹)"><input type="number" step="0.25" min="1" value="${base}" data-prod-price="${esc(p.id)}" style="width:90px;padding:5px;" aria-label="Tier 1 price for ${esc(p.title)}" /></td>
                     <td data-label="Status">
-                      <select data-prod-active="${esc(p.id)}">
+                      <select data-prod-active="${esc(p.id)}" aria-label="Status for ${esc(p.title)}">
                         <option value="true" ${p.active !== false ? 'selected' : ''}>Active</option>
                         <option value="false" ${p.active === false ? 'selected' : ''}>Hidden</option>
                       </select>
                     </td>
-                    <td data-label="Update"><button type="button" class="btn-outline-green" data-save-product="${esc(p.id)}">Save</button></td>
+                    <td data-label="Update">
+                      <div class="admin-prod-actions">
+                        <button type="button" class="btn-outline-green" data-save-product="${esc(p.id)}">Save</button>
+                        <button type="button" class="btn-outline-green" data-edit-product="${esc(p.id)}" aria-expanded="false">Edit details</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr class="admin-prod-editor hidden" data-prod-editor="${esc(p.id)}">
+                    <td colspan="5" data-label="">
+                      <form data-prod-edit-form="${esc(p.id)}" class="admin-prod-edit-form" novalidate>
+                        <div class="admin-prod-edit-grid">
+                          <div class="admin-prod-edit-fields">
+                            <h5>Details</h5>
+                            <div class="form-grid-4">
+                              <label class="rpb-field admin-span-2"><span>Title *</span><input name="title" value="${esc(p.title)}" required /></label>
+                              ${specField(p, 'badge', 'Badge')}
+                              <label class="rpb-field"><span>Min Order Qty *</span><input name="moq" type="number" min="1" step="1" value="${esc(p.moq)}" /></label>
+                              ${specField(p, 'material', 'Material')}
+                              ${specField(p, 'handle', 'Handle')}
+                              ${specField(p, 'gsm', 'GSM')}
+                              ${specField(p, 'shape', 'Shape')}
+                              ${specField(p, 'size', 'Size')}
+                              ${specField(p, 'color', 'Colour')}
+                              <label class="rpb-field admin-span-2"><span>Image URL</span><input name="image" value="${esc(p.image)}" data-img-preview="${esc(p.id)}" /></label>
+                            </div>
+                          </div>
+                          <figure class="admin-prod-preview"><img src="${esc(p.image)}" alt="Preview" data-preview-for="${esc(p.id)}" /></figure>
+                        </div>
+                        ${tiers.length ? `
+                          <h5>Quantity price tiers</h5>
+                          <div class="admin-tier-grid">
+                            <span>Qty from</span><span>Unit price (₹)</span><span>MRP (₹)</span><span>Off</span>
+                            ${tiers.map((t, i) => `
+                              <input type="number" min="1" step="1" name="tierQty${i}" value="${esc(t.qty)}" aria-label="Tier ${i + 1} quantity" />
+                              <input type="number" min="0.01" step="0.01" name="tierPrice${i}" value="${esc(t.unitPrice ?? t.price)}" aria-label="Tier ${i + 1} unit price" />
+                              <input type="number" min="0" step="0.01" name="tierMrp${i}" value="${esc(t.mrp ?? '')}" aria-label="Tier ${i + 1} MRP" />
+                              <output data-tier-disc="${i}">${t.discountPct != null ? `${Math.round(t.discountPct)}%` : '—'}</output>
+                            `).join('')}
+                          </div>` : ''}
+                        <div class="admin-prod-edit-foot">
+                          <span class="form-status-msg" data-edit-status role="status"></span>
+                          <button type="button" class="btn-outline-green" data-cancel-edit="${esc(p.id)}">Cancel</button>
+                          <button type="submit" class="btn-primary-green">Save changes</button>
+                        </div>
+                      </form>
+                    </td>
                   </tr>
                 `;
               }).join('')}
@@ -1076,6 +1197,7 @@
           </table>
         </div>
       `;
+      applyAdminProductFilter();
       return;
     }
 
@@ -1684,6 +1806,30 @@
           renderRecommendedAndRecent();
           showToast(`Product ${id} updated`);
           await loadAndRenderAdminOverview();
+        } else {
+          const d = await resp.json().catch(() => ({}));
+          showToast(d.error || `Could not update ${id}`);
+        }
+        return;
+      }
+
+      const editProd = e.target.closest('[data-edit-product], [data-cancel-edit]');
+      if (editProd) {
+        const id = editProd.dataset.editProduct || editProd.dataset.cancelEdit;
+        const editor = document.querySelector(`[data-prod-editor="${CSS.escape(id)}"]`);
+        const toggle = document.querySelector(`[data-edit-product="${CSS.escape(id)}"]`);
+        const open = editor.classList.toggle('hidden') === false;
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.textContent = open ? 'Close editor' : 'Edit details';
+        if (open) {
+          editor.querySelector('input[name="title"]').focus();
+        } else {
+          const form = editor.querySelector('form');
+          form.reset();
+          form.querySelector('[data-preview-for]').src = form.image.value;
+          form.querySelectorAll('[name^="tierPrice"]').forEach((el) => el.dispatchEvent(new Event('input', { bubbles: true })));
+          form.querySelector('[data-edit-status]').textContent = '';
+          toggle.focus();
         }
         return;
       }
@@ -1703,7 +1849,89 @@
       }
     });
 
+    const onAdminProductInput = (e) => {
+      const t = e.target;
+      if (t.id === 'adminProdSearch') adminProdFilter.q = t.value;
+      if (t.id === 'adminProdCat') adminProdFilter.cat = t.value;
+      if (t.id === 'adminProdStatus') adminProdFilter.status = t.value;
+      if (['adminProdSearch', 'adminProdCat', 'adminProdStatus'].includes(t.id)) {
+        applyAdminProductFilter();
+        return;
+      }
+      const form = t.closest?.('[data-prod-edit-form]');
+      if (!form) return;
+      if (t.name === 'image') form.querySelector('[data-preview-for]').src = t.value.trim();
+      const m = /^tier(?:Price|Mrp)(\d+)$/.exec(t.name || '');
+      if (m) {
+        const i = m[1];
+        const price = Number(form[`tierPrice${i}`].value);
+        const mrp = Number(form[`tierMrp${i}`].value);
+        form.querySelector(`[data-tier-disc="${i}"]`).textContent = mrp > 0 && price > 0 && mrp >= price
+          ? `${Math.round(((mrp - price) / mrp) * 100)}%` : '—';
+      }
+    };
+    document.getElementById('adminTabContent')?.addEventListener('input', onAdminProductInput);
+    document.getElementById('adminTabContent')?.addEventListener('change', onAdminProductInput);
+
     document.getElementById('adminTabContent')?.addEventListener('submit', async (e) => {
+      if (e.target.dataset.prodEditForm) {
+        e.preventDefault();
+        const f = e.target;
+        const id = f.dataset.prodEditForm;
+        const statusEl = f.querySelector('[data-edit-status]');
+        const fail = (msg) => { statusEl.style.color = '#dc2626'; statusEl.textContent = msg; };
+        const original = (adminOverviewCache?.products || []).find((p) => p.id === id);
+        if (!original) return fail('This product no longer exists. Reload the admin page.');
+
+        const title = f.title.value.trim();
+        const moq = Number(f.moq.value);
+        if (!title) return fail('Title is required.');
+        if (!Number.isInteger(moq) || moq < 1) return fail('Min order qty must be a whole number of at least 1.');
+
+        // send only what changed, so untouched products keep their stored fields byte-for-byte
+        const payload = {};
+        if (title !== original.title) payload.title = title;
+        if (moq !== Number(original.moq)) payload.moq = moq;
+        ['badge', 'material', 'handle', 'gsm', 'shape', 'size', 'color', 'image'].forEach((k) => {
+          const v = f[k].value.trim();
+          if (v !== String(original[k] ?? '')) payload[k] = v;
+        });
+        if (Array.isArray(original.tiers) && original.tiers.length) {
+          const { tiers, error } = readEditedTiers(f, original.tiers);
+          if (error) return fail(error);
+          if (JSON.stringify(tiers) !== JSON.stringify(original.tiers)) payload.tiers = tiers;
+        }
+        if (!Object.keys(payload).length) {
+          statusEl.style.color = '';
+          statusEl.textContent = 'No changes to save.';
+          return;
+        }
+
+        const submitBtn = f.querySelector('button[type="submit"]');
+        submitBtn.disabled = true;
+        statusEl.style.color = '';
+        statusEl.textContent = 'Saving…';
+        try {
+          const resp = await fetch(`/api/products/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            headers: adminHeaders(),
+            body: JSON.stringify(payload)
+          });
+          const d = await resp.json().catch(() => ({}));
+          if (!resp.ok) return fail(d.error || 'Could not save changes.');
+          await initPlatform();
+          renderHomeSections();
+          renderRecommendedAndRecent();
+          showToast(`Saved ${title}`);
+          await loadAndRenderAdminOverview();
+        } catch {
+          fail('Network error: changes were not saved.');
+        } finally {
+          submitBtn.disabled = false;
+        }
+        return;
+      }
+
       if (e.target.id === 'adminAddProductForm') {
         e.preventDefault();
         const f = e.target;

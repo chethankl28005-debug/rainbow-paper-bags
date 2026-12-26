@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -190,12 +190,12 @@
       <section class="container-fluid promo-bento-wrap">
         <div class="row-sm promo-bento-grid">
           <div class="promo-card bg-white">
-            <h4 class="promo-card-title">EARTH-FIRST FOOD PACKAGING</h4>
+            <h4 class="promo-card-title" aria-level="2">EARTH-FIRST FOOD PACKAGING</h4>
             <div class="promo-mini-grid" id="bentoFoodTiles"></div>
           </div>
 
           <div class="promo-card bg-white">
-            <h4 class="promo-card-title">SMALL-BATCH BRAND PRINTING</h4>
+            <h4 class="promo-card-title" aria-level="2">SMALL-BATCH BRAND PRINTING</h4>
             <a href="#catalog/ready-to-print/bags/kraft-paper-bags" class="promo-feature-tile" data-nav="catalog"
               data-category="bags" data-mode="print">
               <div class="promo-feature-graphic" data-art="print-less"></div>
@@ -205,7 +205,7 @@
           </div>
 
           <div class="promo-card bg-white">
-            <h4 class="promo-card-title">TAILORED TO YOUR MEASURE</h4>
+            <h4 class="promo-card-title" aria-level="2">TAILORED TO YOUR MEASURE</h4>
             <a href="#catalog/customizable/bags/kraft-paper-bags" class="promo-feature-tile" data-nav="catalog"
               data-category="bags" data-mode="custom">
               <div class="promo-feature-graphic" data-art="custom-lab"></div>
@@ -215,17 +215,17 @@
           </div>
 
           <div class="promo-card bg-white">
-            <h4 class="promo-card-title">STARTER PRINT BUNDLES</h4>
+            <h4 class="promo-card-title" aria-level="2">STARTER PRINT BUNDLES</h4>
             <div class="promo-two-col">
               <a href="#catalog/ready-to-print/stitch-bags/jute-bags" class="mini-tile" data-nav="catalog"
                 data-category="stitch-bags" data-mode="print">
                 <div class="mini-tile-art" data-art="jute-50"></div>
-                <h6>50 QTY Reusable Totes</h6>
+                <h6 aria-level="3">50 QTY Reusable Totes</h6>
               </a>
               <a href="#catalog/ready-to-print/bags/handmade-paper-bags" class="mini-tile" data-nav="catalog"
                 data-category="bags" data-mode="print">
                 <div class="mini-tile-art" data-art="paper-100"></div>
-                <h6>100 QTY Printed Kraft</h6>
+                <h6 aria-level="3">100 QTY Printed Kraft</h6>
               </a>
             </div>
             <button id="openBulkRfqBtn" class="bulk-rfq-banner" type="button">
@@ -348,7 +348,7 @@
         <!-- Left Faceted Sidebar -->
         <aside id="catalogSidebar" class="catalog-sidebar bg-white">
           <div class="sidebar-block">
-            <h5>Subcategories</h5>
+            <h5 aria-level="2">Subcategories</h5>
             <ul id="facetSubcategories" class="facet-subcat-list"></ul>
           </div>
           <div id="facetGroups"></div>
@@ -427,7 +427,7 @@
 
       <div class="builder-grid">
         <form id="customOrderForm" class="rpb-panel bg-white" novalidate>
-          <h3 class="sub-heading">1. Dimensions &amp; Bag Architecture</h3>
+          <h3 class="sub-heading" aria-level="2">1. Dimensions &amp; Bag Architecture</h3>
           <div class="form-grid-4">
             <label class="rpb-field">
               <span>Width *</span>
@@ -479,7 +479,7 @@
             </label>
           </div>
 
-          <h3 class="sub-heading">2. Handle, Printing &amp; Run Quantity</h3>
+          <h3 class="sub-heading" aria-level="2">2. Handle, Printing &amp; Run Quantity</h3>
           <div class="form-grid-4">
             <label class="rpb-field">
               <span>Handle Type *</span>
@@ -517,7 +517,7 @@
             </label>
           </div>
 
-          <h3 class="sub-heading">3. Logo, Artwork &amp; Delivery Information</h3>
+          <h3 class="sub-heading" aria-level="2">3. Logo, Artwork &amp; Delivery Information</h3>
           <div class="form-grid-2">
             <label class="rpb-field">
               <span>Upload Logo / Artwork / Reference Images (PNG, JPG, PDF, AI, SVG)</span>
@@ -537,7 +537,7 @@
               placeholder="Specify carton packing instructions, food-grade liner, or delivery deadline..."></textarea>
           </label>
 
-          <h3 class="sub-heading">4. Customer Contact Details</h3>
+          <h3 class="sub-heading" aria-level="2">4. Customer Contact Details</h3>
           <div class="form-grid-4">
             <label class="rpb-field">
               <span>Full Name *</span>
@@ -647,7 +647,7 @@
               placeholder="Target unit budget, monthly recurring volume, palletization or GST billing notes..."></textarea>
           </label>
 
-          <h3 class="sub-heading">Customer &amp; Company Contact</h3>
+          <h3 class="sub-heading" aria-level="2">Customer &amp; Company Contact</h3>
           <div class="form-grid-4">
             <label class="rpb-field">
               <span>Contact Name *</span>
@@ -680,11 +680,11 @@
             <li><strong>Submit Volume &amp; Specs:</strong> Share quantity, size, printing, and artwork.</li>
             <li><strong>Factory Rate Sheet:</strong> Our owner team reviews paper reel rates and enters your official
               quote amount.</li>
-            <li><strong>One-Click Conversion:</strong> Once approved, your quotation converts seamlessly into a tracked
-              production order with zero duplicate records.</li>
+            <li><strong>Confirm on WhatsApp:</strong> Once you approve the quote, it becomes a tracked production
+              order.</li>
           </ol>
           <div class="quote-callout-emerald">
-            <strong>GST Billing &amp; Credit Support</strong>
+            <strong>GST Billing &amp; Transport Support</strong>
             <p>Full 18% GST tax invoices and Pan-India transport booking included on all wholesale orders.</p>
           </div>
         </aside>
@@ -751,7 +751,7 @@
 
       <div class="contact-grid">
         <div class="rpb-panel bg-white contact-info-pane">
-          <h3>Factory &amp; Trade Desk</h3>
+          <h3 aria-level="2">Factory &amp; Trade Desk</h3>
           <p id="contactAboutDesc" style="color:#41554b;font-size:13px;margin:6px 0 12px;">Founded by Dhanashekar,
             Rainbow Paper Bags delivers dependable sustainable packaging and low-MOQ branding nationwide.</p>
           <div id="dynamicBusinessContactList" class="contact-detail-list"></div>
@@ -809,7 +809,7 @@
 
       <!-- Admin Sign-In Gate -->
       <div id="adminLoginBox" class="rpb-panel bg-white admin-login-card">
-        <h3>Owner / Admin Sign In</h3>
+        <h3 aria-level="2">Owner / Admin Sign In</h3>
         <p>Authorized personnel only. Enter your administrator passcode to manage orders, quotations, and storefront
           settings.</p>
         <form id="adminLoginForm" class="admin-login-form">
@@ -862,17 +862,17 @@
           </div>
         </div>
         <div class="value-prop">
-          <span class="vp-icon">&#128274;</span>
+          <span class="vp-icon">&#128242;</span>
           <div>
-            <strong>Protected Business Checkout</strong>
-            <p>GST invoices via UPI, Cards &amp; NetBanking</p>
+            <strong>Order on WhatsApp</strong>
+            <p>Confirm quantity, print &amp; price directly on chat</p>
           </div>
         </div>
         <div class="value-prop helpdesk-box">
           <span class="vp-icon">&#128172;</span>
           <div>
-            <h5>Rainbow Trade Support</h5>
-            <p>9 am – 8 pm Mon–Sat | Instant WhatsApp Drafts</p>
+            <h5 aria-level="2">Rainbow Trade Support</h5>
+            <p>9 am – 8 pm Mon–Sat on WhatsApp</p>
           </div>
         </div>
       </div>
@@ -885,7 +885,7 @@
             <img src="./images/rainbowpaperbags%20logo.jpg.jpeg" alt="Rainbow Paper Bags Est. 2019"
               class="footer-brand-crest" />
             <div>
-              <h5 style="margin:0;">Rainbow Paper Bags</h5>
+              <h5 style="margin:0;" aria-level="2">Rainbow Paper Bags</h5>
               <small style="color:#f3d48c;font-size:11px;">Est. 2019 &bull; Zero Plastic</small>
             </div>
           </div>
@@ -897,7 +897,7 @@
           </ul>
         </div>
         <div>
-          <h5>Customer</h5>
+          <h5 aria-level="2">Customer</h5>
           <ul>
             <li><a href="#catalog/ready-to-deliver/occasional">Rigid Gift Boxes</a></li>
             <li><a href="#catalog/ready-to-deliver/food-products">Food Packaging</a></li>
@@ -906,7 +906,7 @@
           </ul>
         </div>
         <div>
-          <h5>Solution</h5>
+          <h5 aria-level="2">Solution</h5>
           <ul>
             <li><a href="#servicesSection">Designing &amp; Branding</a></li>
             <li><a href="#servicesSection">Packaging Consulting</a></li>
@@ -915,7 +915,7 @@
           </ul>
         </div>
         <div>
-          <h5>Policies</h5>
+          <h5 aria-level="2">Policies</h5>
           <ul>
             <li><a href="#home">How To Customize</a></li>
             <li><a href="#home">Cancellation &amp; Refund</a></li>
@@ -924,7 +924,7 @@
           </ul>
         </div>
         <div>
-          <h5>Solutions &amp; Ordering</h5>
+          <h5 aria-level="2">Solutions &amp; Ordering</h5>
           <ul>
             <li><a href="#custom" data-route="custom">Custom Paper Bags</a></li>
             <li><a href="#quote" data-route="quote">Bulk Quotations (RFQ)</a></li>
@@ -933,7 +933,7 @@
           </ul>
         </div>
         <div>
-          <h5>Reach Us</h5>
+          <h5 aria-level="2">Reach Us</h5>
           <ul id="footerReachUsList">
             <li>Founder: Dhanashekar</li>
             <li>Customer Support: +91 98204 11455</li>
@@ -950,9 +950,7 @@
         <span id="footerCopyrightText">&copy; 2026 Rainbow Paper Bags &bull; Founded by Dhanashekar. Factory-Direct Eco
           Packaging.</span>
         <div class="footer-badges">
-          <span>UPI</span>
-          <span>Cards</span>
-          <span>NetBanking</span>
+          <span>WhatsApp Orders</span>
           <span>GST Invoice</span>
         </div>
       </div>
@@ -1092,7 +1090,7 @@
         </div>
       </div>
       <div id="pdpRecommendationsWrap" class="pdp-recommendations hidden">
-        <h4>Recommended Companion Packaging</h4>
+        <h4 aria-level="3">Recommended Companion Packaging</h4>
         <div id="pdpRecommendations" class="pdp-rec-grid"></div>
       </div>
     </div>
@@ -1181,7 +1179,7 @@
         <strong id="cartSubtotal">&#8377;0.00</strong>
       </div>
       <form id="checkoutForm" class="checkout-mini-form hidden" novalidate>
-        <h5>Delivery &amp; Order Confirmation Details</h5>
+        <h5 aria-level="4">Delivery &amp; Order Confirmation Details</h5>
         <input id="coName" type="text" placeholder="Full Name *" required />
         <input id="coCompany" type="text" placeholder="Company / Brand (optional)" />
         <div class="form-grid-2">
@@ -1189,18 +1187,13 @@
           <input id="coPhone" type="tel" placeholder="10-digit Mobile *" required />
         </div>
         <input id="coAddress" type="text" placeholder="Delivery Address &amp; City *" required />
-        <div class="form-grid-2">
-          <input id="coPincode" type="text" maxlength="6" placeholder="PIN Code *" required />
-          <select id="coPayment">
-            <option value="Proforma Invoice / Bank Transfer">Proforma Invoice / NEFT</option>
-            <option value="UPI on Dispatch Approval">UPI on Proof Approval</option>
-            <option value="GST Credit Terms">Verified Business Credit</option>
-          </select>
-        </div>
+        <input id="coPincode" type="text" maxlength="6" placeholder="PIN Code *" required />
+        <!-- no online payment: orders are confirmed over WhatsApp -->
+        <input id="coPayment" type="hidden" value="WhatsApp Enquiry" />
         <button id="placeOrderSubmitBtn" type="submit" class="btn-primary-green full-w">CONFIRM &amp; PLACE
           ORDER</button>
       </form>
-      <button id="checkoutBtn" type="button" class="btn-primary-green full-w">PROCEED TO CHECKOUT</button>
+      <button id="checkoutBtn" type="button" class="btn-primary-green full-w">PROCEED TO ORDER</button>
       <div id="checkoutFeedback" class="form-status-msg"></div>
       <div id="checkoutPostActions" class="checkout-post-actions hidden"></div>
     </div>

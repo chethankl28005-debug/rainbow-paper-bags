@@ -106,7 +106,7 @@ function renderBento() {
   miniWrap.innerHTML = BENTO_FOOD_TILES.map((t) => `
     <a href="#catalog/${t.category}/${t.subcategory}" class="mini-tile" data-nav="catalog" data-category="${t.category}" data-subcategory="${t.subcategory}">
       <div class="mini-tile-art">${renderMedia(t, 58)}</div>
-      <h6>${t.label}</h6>
+      <h6 aria-level="3">${t.label}</h6>
     </a>
   `).join('');
 
@@ -163,14 +163,14 @@ function renderCombosAndServices() {
   document.getElementById('comboSection').innerHTML = COMBOS.map((c) => `
     <div class="combo-card">
       <div class="combo-head">
-        <h5>${c.title}</h5>
+        <h5 aria-level="2">${c.title}</h5>
         <button type="button" class="combo-link" data-open-cat="${c.category}">View More</button>
       </div>
       <div class="combo-thumbs">
         ${c.items.map((it) => `
           <div class="combo-thumb-item" data-open-cat="${c.category}">
             <div class="combo-thumb-img">${renderMedia(it, 64)}</div>
-            <h6>${it.label}</h6>
+            <h6 aria-level="3">${it.label}</h6>
           </div>
         `).join('')}
       </div>
@@ -179,7 +179,7 @@ function renderCombosAndServices() {
 
   document.getElementById('servicesGrid').innerHTML = SERVICES.map((s) => `
     <div class="service-tile">
-      <h4>${s.title}</h4>
+      <h4 aria-level="3">${s.title}</h4>
       <p>${s.desc}</p>
     </div>
   `).join('');
@@ -598,7 +598,7 @@ function renderCatalogView() {
     if (!keys.length) return '';
     return `
       <div class="sidebar-block">
-        <h5>${fg.title}</h5>
+        <h5 aria-level="2">${fg.title}</h5>
         ${keys.map((val) => {
           const checked = state.catalog.filters[fg.key].includes(val) ? 'checked' : '';
           return `
@@ -790,7 +790,7 @@ function renderCart() {
     return `
       <div class="cart-item-row">
         <div>
-          <h5>${item.title}</h5>
+          <h5 aria-level="4">${item.title}</h5>
           <p>${item.qty} pcs • ${item.modeLabel} @ ${formatInr(item.effectiveUnit)}/pc</p>
           <p><strong>${formatInr(item.total)}</strong>${item.shippingCost > 0 ? ` (incl. ${formatInr(item.shippingCost)} shipping)` : ''}</p>
         </div>
@@ -1335,7 +1335,7 @@ function bindEvents() {
     const fb = document.getElementById('checkoutFeedback');
     if (!state.cart.length) {
       fb.style.color = '#dc3545';
-      fb.textContent = 'Add at least one packaging item before checkout.';
+      fb.textContent = 'Add at least one packaging item before placing an order.';
       return;
     }
     if (window.rpbOpenCheckoutForm) {
